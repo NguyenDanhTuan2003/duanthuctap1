@@ -8,6 +8,7 @@ import { IUser } from 'src/common/interfaces/user.interface';
 @Injectable()
 export class AccessTokenStrategy extends PassportStrategy(Strategy, 'atjwt') {
   constructor(configService: ConfigService) {
+    //configmodule là global nên k phải khai báo passpost module ở module này
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
         (request: Request) => {

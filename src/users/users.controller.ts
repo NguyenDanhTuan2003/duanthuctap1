@@ -1,6 +1,6 @@
 import { Controller, Get, Post, UseGuards, Body, Req } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { ATJwtGuard } from 'src/common/guards/at.guard';
+import { ATJwtGuard } from 'src/common/guards/accesstoken.guard.ts/at.guard';
 import { CurrentUser } from 'src/common/decorators/change-pass.decorator';
 import type { IUser } from 'src/common/interfaces/user.interface';
 import express from 'express';

@@ -1,13 +1,18 @@
-import { Injectable, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
-import { User, UserDocument } from '../dbuser/schemas/user.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 import { registerDto } from './dto/register.dto';
 import { ConfigService } from '@nestjs/config';
 import { loginDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
-import { IUser } from 'src/common/interfaces/user.interface';
+import { IUser, RfPayload } from 'src/common/interfaces/user.interface';
+import express from 'express';
 @Injectable()
 export class AuthService {
   constructor(
@@ -27,6 +32,30 @@ export class AuthService {
       secret: this.configService.get<string>('jwt.secret'),
       expiresIn: this.configService.get<number>('jwt.expiresInrefresh'),
     });
+  }
+  async change_accestoken(req: express.Request): Promise<string> {
+    const rftoken: string = req.cookies['refresh_token'] as string;
+    if (!rftoken) {
+      throw new UnauthorizedException(
+        'Không có Refresh Token. Vui lòng đăng nhập lại!',
+      );
+    }
+    const verify = await this.jwtService.verifyAsync<RfPayload>(rftoken, {
+      secret: this.configService.get<string>('jwt.secret'),
+    });
+    if (!verify) {
+      throw new UnauthorizedException(
+        'Refresh Token không hợp lệ hoặc đã hết hạn',
+      );
+    }
+    const data = await this.userModel.findById(verify._id);
+    if (!data || data.status !== 'ACTIVE') {
+      throw new UnauthorizedException(
+        'Tài khoản không tồn tại hoặc đã bị khóa',
+      );
+    }
+    const { _id, fullname, email, role, status } = data;
+    return this.createAccessToken({ _id, fullname, email, role, status });
   }
 
   async encodePassword(password: string): Promise<string> {

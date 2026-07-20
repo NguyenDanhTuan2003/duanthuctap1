@@ -1,5 +1,5 @@
 import {
-  Injectable,
+  // Injectable,
   ExecutionContext,
   BadRequestException,
 } from '@nestjs/common';
@@ -14,7 +14,7 @@ interface RequestWithDto extends Request {
   loginDto: loginDto;
 }
 
-@Injectable()
+// @Injectable()
 export class LocalAuthGuard extends AuthGuard('local') {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<RequestWithDto>();

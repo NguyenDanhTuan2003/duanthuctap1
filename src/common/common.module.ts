@@ -1,10 +1,8 @@
 import { Module, Global } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ATJwtGuard } from './guards/at.guard';
-import { RefreshTokenGuard } from './guards/rf.guard';
-import { LocalAuthGuard } from './guards/jwt-local.guard';
-import { UserDbModule } from 'src/dbuser/dbuser.module';
+import { ATJwtGuard } from './guards/accesstoken.guard.ts/at.guard';
+import { LocalAuthGuard } from './guards/jwt_local.guard.ts/jwt-local.guard';
 import { UsersModule } from 'src/users/users.module';
 @Global()
 @Module({
@@ -19,11 +17,9 @@ import { UsersModule } from 'src/users/users.module';
         },
       }),
     }),
-    // THAY VÌ ĐƯA SERVICE, HÃY IMPORT MODULE CHỨA CHÚNG VÀO ĐÂY:
-    UserDbModule, // Đảm bảo DbUserModule đã exports UserDbService
-    UsersModule, // Đảm bảo UsersModule đã exports UsersService
+    UsersModule,
   ],
-  providers: [ATJwtGuard, RefreshTokenGuard, LocalAuthGuard],
-  exports: [JwtModule, ATJwtGuard, RefreshTokenGuard, LocalAuthGuard],
+  providers: [ATJwtGuard, LocalAuthGuard],
+  exports: [JwtModule, ATJwtGuard, LocalAuthGuard],
 })
 export class CommonModule {}

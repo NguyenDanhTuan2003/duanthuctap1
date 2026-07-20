@@ -1,7 +1,7 @@
-import { Controller, UseGuards, Post, Body, Res } from '@nestjs/common';
+import { Controller, UseGuards, Post, Body, Res, Req } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { registerDto } from './dto/register.dto';
-import { LocalAuthGuard } from 'src/common/guards/jwt-local.guard';
+import { LocalAuthGuard } from 'src/common/guards/jwt_local.guard.ts/jwt-local.guard';
 import { GetUser } from 'src/common/decorators/get-user.decorator';
 import express from 'express';
 import * as userInterface from 'src/common/interfaces/user.interface';
@@ -35,32 +35,19 @@ export class AuthController {
       sameSite: 'lax',
       maxAge: 60 * 60 * 24 * 7, // 7 days
     });
-    response.cookie('accessToken', tokens.accessToken, {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      maxAge: 15 * 60 * 1000, // 15p
-    });
     return {
       success: true,
       message: 'Đăng nhập thành công!',
       data: {
         accesstoken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
         _id: user._id,
         fullname: user.fullname,
         email: user.email,
       },
     };
   }
-
-  // @UseGuards(JwtAuthGuard)
-  // @Post('/change-password')
-  // async changePassword(
-  //   @Body() dto: ChangePasswordDto,
-  //   @CurrentUser() email: string,
-  // ) {
-  //   // user chứa thông tin người dùng đã được giải mã từ JWT
-  //   return await this.authService.changePassword(email, dto);
-  // }
+  @Post('refresh')
+  async changeAccessToken(@Req() req: express.Request) {
+    return this.authService.change_accestoken(req);
+  }
 }

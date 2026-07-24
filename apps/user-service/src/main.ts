@@ -1,0 +1,41 @@
+import { NestFactory } from '@nestjs/core';
+import { MicroserviceOptions, Transport } from '@nestjs/microservices';
+import { ValidationPipe } from '@nestjs/common';
+import { UserServiceModule } from './user-service.module';
+import { CustomWinstonLogger } from '@app/commons/loggers/my.logger';
+import { TransformInterceptor } from 'libs/commons/src/interceptors/transform.interceptor';
+import { AllExceptionsFilter } from 'libs/commons/src/filters/all-exceptions.filter';
+
+async function bootstrap() {
+  const app = await NestFactory.create(UserServiceModule, {
+    bufferLogs: true,
+  });
+
+  app.connectMicroservice<MicroserviceOptions>({
+    transport: Transport.NATS,
+    options: {
+      servers: ['nats://localhost:4222'],
+      queue: 'user_service_queue',
+    },
+  });
+
+  const logger = app.get(CustomWinstonLogger);
+  app.useLogger(logger);
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+    }),
+  );
+
+  app.useGlobalInterceptors(new TransformInterceptor(logger));
+  app.useGlobalFilters(new AllExceptionsFilter(logger));
+  await app.startAllMicroservices();
+
+  const HTTP_PORT = process.env.USER_SERVICE_PORT || 3002;
+  await app.listen(HTTP_PORT);
+
+  console.log(`User Service HTTP is running on: http://localhost:${HTTP_PORT}`);
+}
+void bootstrap();

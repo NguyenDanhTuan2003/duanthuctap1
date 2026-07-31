@@ -1,0 +1,4 @@
+{
+  "buildCommand": "npm install && npm run build api-gateway",
+  "startCommand": "node dist/apps/api-gateway/main.js"
+}

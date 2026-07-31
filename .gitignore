@@ -57,9 +57,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 #vv
 README.md
-tsconfig.json
-tsconfig.build.json
-nest-cli.json
-eslint.config.mjs
-.prettierrc
 giải thích.txt

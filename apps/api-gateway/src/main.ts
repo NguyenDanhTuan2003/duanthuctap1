@@ -10,29 +10,30 @@ async function bootstrap() {
     bufferLogs: true,
   });
 
-  // 1. Lấy instance CustomWinstonLogger ra trước
   const logger = app.get(CustomWinstonLogger);
-
-  // 2. Set logger hệ thống
   app.useLogger(logger);
 
   app.use(cookieParser());
+
   app.enableCors({
-    origin: 'http://localhost:3000',
+    origin: ['http://localhost:3000', process.env.CLIENT_URL].filter(
+      Boolean,
+    ) as string[],
     credentials: true,
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    allowedHeaders: 'Content-Type, Accept, Authorization',
   });
 
   app.useGlobalPipes(
     new ValidationPipe({
-      whitelist: true, // Tự động xóa bỏ các trường thừa không định nghĩa trong DTO
-      transform: true, // Tự động ép kiểu dữ liệu (ví dụ: string "5" thành number 5)
+      whitelist: true,
+      transform: true,
     }),
   );
 
   app.useGlobalInterceptors(new TransformInterceptor(logger));
   app.useGlobalFilters(new AllExceptionsFilter(logger));
 
-  // Sửa process.env.port thành process.env.PORT (viết hoa)
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
 }

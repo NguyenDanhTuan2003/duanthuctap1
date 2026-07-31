@@ -40,14 +40,15 @@ export class ApiGatewayController {
       this.natsClient.send('auth.login', { body, deviceId }),
     );
 
-    if (tokens?.refreshToken) {
-      response.cookie('refreshToken', tokens.refreshToken, {
-        httpOnly: true,
-        secure: false, // Bật true nếu chạy HTTPS trên Production
-        sameSite: 'lax',
-        maxAge: 60 * 60 * 24 * 7 * 1000,
-      });
-    }
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    response.cookie('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      // Khi deploy (HTTPS), secure BẮT BUỘC = true, sameSite BẮT BUỘC = 'none'
+      secure: isProduction ? true : false,
+      sameSite: isProduction ? 'none' : 'lax',
+      maxAge: 60 * 60 * 24 * 7 * 1000,
+    });
 
     return {
       success: true,

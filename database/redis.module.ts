@@ -13,9 +13,21 @@ export const REDIS_CLIENT = 'REDIS_CLIENT';
 const RedisProvider: Provider = {
   provide: REDIS_CLIENT,
   useFactory: (configService: ConfigService) => {
+    const host = configService.get<string>('REDIS_HOST', 'localhost');
+    const port = Number(configService.get<number>('REDIS_PORT', 6379));
+    const password = configService.get<string>('REDIS_PASSWORD');
+    const isTls =
+      configService.get<string>('REDIS_TLS') === 'true' ||
+      host.includes('upstash.io');
+
     return new Redis({
-      host: configService.get<string>('REDIS_HOST', 'localhost'),
-      port: configService.get<number>('REDIS_PORT', 6379),
+      host,
+      port,
+      password,
+      // Bắt buộc thêm TLS nếu kết nối tới Upstash hoặc Cloud Redis
+      ...(isTls && { tls: {} }),
+      // Tự động thử kết nối lại nếu mất mạng
+      retryStrategy: (times) => Math.min(times * 100, 3000),
     });
   },
   inject: [ConfigService],

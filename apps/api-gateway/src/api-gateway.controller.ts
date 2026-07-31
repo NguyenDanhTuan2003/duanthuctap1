@@ -134,8 +134,7 @@ export class ApiGatewayController {
     return this.natsClient.send('kho.create', { body, user });
   }
 
-  @Post('logout')
-  @UseGuards(AccessTokenGuard)
+  @Post('auth/logout')
   logout(@Headers('authorization') authHeader: string) {
     const token = authHeader.split(' ')[1];
     return this.natsClient.send('auth.logout', { token });

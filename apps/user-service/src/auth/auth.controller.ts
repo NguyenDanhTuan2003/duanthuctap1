@@ -32,7 +32,7 @@ export class AuthController {
   }
 
   @MessagePattern('auth.logout')
-  async logout(@Payload() rawtoken: string) {
-    return await this.authService.logout(rawtoken);
+  async logout(@Payload() data: { token: string }) {
+    return await this.authService.logout(data.token);
   }
 }

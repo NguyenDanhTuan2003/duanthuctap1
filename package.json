@@ -19,7 +19,7 @@
     "test": "jest"
   },
   "dependencies": {
-    "@liaoliaots/nestjs-redis": "^10.0.0",
+    "@liaoliaots/nestjs-redis": "^11.0.0",
     "@nestjs/axios": "^4.0.1",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",

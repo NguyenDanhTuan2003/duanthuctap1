@@ -1,0 +1,7 @@
+[build]
+builder = "NIXPACKS"
+buildCommand = "npm install && npm run build api-gateway"
+
+[deploy]
+startCommand = "node dist/apps/api-gateway/main.js"
+restartPolicyType = "ON_FAILURE"

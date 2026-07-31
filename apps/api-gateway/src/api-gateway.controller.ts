@@ -8,9 +8,10 @@ import {
   UseGuards,
   Get,
   Put,
+  Headers,
 } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
-import { JwtAuthGuard } from '@app/commons/guards/checkheader-guard';
+import { AccessTokenGuard } from '@app/commons/guards/accesstoken.guard';
 import { firstValueFrom } from 'rxjs';
 import * as userInterface from 'libs/commons/src/interfaces/user.interface';
 import express from 'express';
@@ -20,26 +21,29 @@ import { CurrentUser } from '@app/commons/decorators/data-jwt.decorator';
 import { updateProfileDto } from '@app/commons/dto/userdto/updateprofile.dto';
 import { updatePasswordDto } from '@app/commons/dto/userdto/updatepassword.dto';
 import { create_khoDto } from '@app/commons/dto/khodto/create_kho.dto';
+import { RefreshTokenGuard } from '@app/commons/guards/refreshtoken.guard';
 
-@Controller()
+@Controller('api')
 export class ApiGatewayController {
   constructor(
-    @Inject('NATS_CLIENT') private readonly mathService: ClientProxy,
+    @Inject('NATS_CLIENT') private readonly natsClient: ClientProxy,
   ) {}
 
-  @Post('login')
+  @Post('auth/login')
   async login(
     @Body() body: loginDto,
+    @Headers('x-device-id') deviceId: string,
     @Res({ passthrough: true }) response: express.Response,
   ) {
+    // Đóng gói { body, deviceId } khớp chính xác với DTO Microservice đang chờ
     const tokens: userInterface.AuthTokensResponse = await firstValueFrom(
-      this.mathService.send('auth.login', body),
+      this.natsClient.send('auth.login', { body, deviceId }),
     );
 
     if (tokens?.refreshToken) {
       response.cookie('refreshToken', tokens.refreshToken, {
         httpOnly: true,
-        secure: false,
+        secure: false, // Bật true nếu chạy HTTPS trên Production
         sameSite: 'lax',
         maxAge: 60 * 60 * 24 * 7 * 1000,
       });
@@ -54,13 +58,15 @@ export class ApiGatewayController {
     };
   }
 
-  @Post('register')
+  @Post('auth/register')
   register(@Body() body: registerDto) {
-    return this.mathService.send('auth.register', body);
+    return this.natsClient.send('auth.register', body);
   }
 
-  @Post('refresh')
+  @UseGuards(RefreshTokenGuard)
+  @Post('auth/refresh')
   async changeAccessToken(
+    @Headers('x-device-id') deviceId: string,
     @Req() req: express.Request,
     @Res({ passthrough: true }) response: express.Response,
   ) {
@@ -68,7 +74,7 @@ export class ApiGatewayController {
     const refreshToken = cookies?.refreshToken ?? '';
 
     const tokens: userInterface.AuthTokensResponse = await firstValueFrom(
-      this.mathService.send('auth.refresh_token', { refreshToken }),
+      this.natsClient.send('auth.refresh_token', { refreshToken, deviceId }),
     );
 
     if (tokens?.refreshToken) {
@@ -89,42 +95,49 @@ export class ApiGatewayController {
     };
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Get('profile')
+  @UseGuards(AccessTokenGuard)
+  @Get('users/profile')
   checkprofile(@CurrentUser() user: userInterface.IUser) {
-    return this.mathService.send('users.profile', user);
+    return this.natsClient.send('users.profile', user);
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Put('profile')
+  @UseGuards(AccessTokenGuard)
+  @Put('users/profile')
   updateprofile(
     @Body() body: updateProfileDto,
     @CurrentUser() user: userInterface.IUser,
   ) {
-    return this.mathService.send('users.updateprofile', { body, user });
+    return this.natsClient.send('users.updateprofile', { body, user });
   }
 
-  @UseGuards(JwtAuthGuard)
-  @Post('change-password')
+  @UseGuards(AccessTokenGuard)
+  @Post('users/change-password')
   updatepassword(
     @Body() body: updatePasswordDto,
     @CurrentUser() user: userInterface.IUser,
   ) {
-    return this.mathService.send('users.change-password', { body, user });
+    return this.natsClient.send('users.change-password', { body, user });
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AccessTokenGuard)
   @Get('kho')
   getkho(@CurrentUser() user: userInterface.IUser) {
-    return this.mathService.send('kho.get', user);
+    return this.natsClient.send('kho.get', user);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(AccessTokenGuard)
   @Post('kho')
   createkho(
     @Body() body: create_khoDto,
     @CurrentUser() user: userInterface.IUser,
   ) {
-    return this.mathService.send('kho.create', { body, user });
+    return this.natsClient.send('kho.create', { body, user });
+  }
+
+  @Post('logout')
+  @UseGuards(AccessTokenGuard)
+  logout(@Headers('authorization') authHeader: string) {
+    const token = authHeader.split(' ')[1];
+    return this.natsClient.send('auth.logout', { token });
   }
 }

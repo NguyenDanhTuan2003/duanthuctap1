@@ -4,6 +4,8 @@ import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { CustomWinstonLogger } from '@app/commons/loggers/my.logger';
 import { AllExceptionsFilter, TransformInterceptor } from '@app/commons';
 import { ValidationPipe } from '@nestjs/common';
+import * as dotenv from 'dotenv';
+dotenv.config();
 
 async function bootstrap() {
   const app = await NestFactory.create(KhoServiceModule, {
@@ -13,7 +15,7 @@ async function bootstrap() {
   app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.NATS,
     options: {
-      servers: ['nats://localhost:4222'],
+      servers: [`${process.env.NATS_URL}`],
       queue: 'kho_service_queue',
     },
   });

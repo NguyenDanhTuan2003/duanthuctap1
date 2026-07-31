@@ -40,7 +40,8 @@ export class TransformInterceptor implements NestInterceptor {
     let userId: string | undefined = undefined;
     let role: string | undefined = undefined;
 
-    const isHttp = contextType === 'http';
+    //đoạn này kiểm tra nhanh cho chắc xem giao thức truyền về có phải http không nếu có thì lấy req ra còn k thì cho null
+    const isHttp = contextType === 'http'; // === ở đây là để if xem có phải là http không chứ k phải gán
     const httpRequest = isHttp
       ? context.switchToHttp().getRequest<RequestWithUser>()
       : null;
@@ -91,8 +92,9 @@ export class TransformInterceptor implements NestInterceptor {
       ) {
         url = String(rpcData);
       } else if (rpcData !== null && typeof rpcData === 'object') {
+        // null cũng là obj nên phải check
         try {
-          url = JSON.stringify(rpcData);
+          url = JSON.stringify(rpcData); // tránh vòng lặp tham chiếu vì stringify không quản lý được nếu 2 obj gán qua lại nhau ví dụ: const a = {}; const b = {}; a.b = b; b.a = a; -> stringify sẽ bị lỗi
         } catch {
           url = '[Complex Object]';
         }
@@ -100,7 +102,7 @@ export class TransformInterceptor implements NestInterceptor {
         url = 'UNKNOWN_RPC_PATTERN';
       }
     }
-
+    //lấy tên controller bằng getclass và tên method bằng gethandler để ghi log
     const handlerName = `${context.getClass().name}.${context.getHandler().name}`;
 
     return new Observable((subscriber) => {
@@ -142,7 +144,7 @@ export class TransformInterceptor implements NestInterceptor {
                     responseData = payload.data;
                   } else {
                     const { message, success, ...rest } = payload;
-                    void message;
+                    void message; //dùng void đánh dấu biến này k dùng đến
                     void success;
                     responseData = rest;
                   }

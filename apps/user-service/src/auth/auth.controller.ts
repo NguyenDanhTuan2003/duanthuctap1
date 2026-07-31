@@ -1,4 +1,4 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Headers } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { AuthService } from './auth.service';
 import { registerDto } from '@app/commons/dto/authdto/register.dto';
@@ -17,13 +17,22 @@ export class AuthController {
   }
 
   @MessagePattern('auth.login')
-  async login(@Payload() body: loginDto) {
-    return await this.authService.login(body);
+  async login(@Payload() data: { body: loginDto; deviceId: string }) {
+    return await this.authService.login(data.body, data.deviceId);
   }
 
   @MessagePattern('auth.refresh_token')
-  async changeAccessToken(@Payload() data: { refreshToken: string }) {
-    const refreshToken = data.refreshToken;
-    return await this.authService.change_accestoken(refreshToken);
+  async changeAccessToken(
+    @Payload() data: { refreshToken: string; deviceId: string },
+  ) {
+    return await this.authService.change_accestoken(
+      data.refreshToken,
+      data.deviceId,
+    );
+  }
+
+  @MessagePattern('auth.logout')
+  async logout(@Payload() rawtoken: string) {
+    return await this.authService.logout(rawtoken);
   }
 }

@@ -14,7 +14,7 @@ async function bootstrap() {
   app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.NATS,
     options: {
-      servers: ['nats://localhost:4222'],
+      servers: [`${process.env.NATS_URL}`],
       queue: 'user_service_queue',
     },
   });

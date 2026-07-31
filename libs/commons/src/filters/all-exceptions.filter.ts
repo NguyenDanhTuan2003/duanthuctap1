@@ -8,22 +8,34 @@ import {
 import { Request, Response } from 'express';
 import { CustomWinstonLogger, RequestContext } from '../loggers/my.logger';
 
-interface RpcCustomError {
-  statusCode?: number;
-  status?: number;
-  message?: string | string[];
-  error?:
-    | string
-    | {
-        statusCode?: number;
-        status?: number;
-        message?: string | string[];
-      };
-}
-
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   constructor(private readonly logger: CustomWinstonLogger) {}
+
+  // 1. Helper kiểm tra và ép kiểu Status Code hợp lệ
+  private parseStatusCode(value: unknown, fallback: number): number {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= 100 && parsed <= 599
+      ? parsed
+      : fallback;
+  }
+
+  // 2. Helper parse dữ liệu nếu bị bọc dạng String JSON (Type Safe)
+  private safeParseJson(data: unknown): unknown {
+    if (typeof data === 'string') {
+      try {
+        return JSON.parse(data) as unknown;
+      } catch {
+        return data;
+      }
+    }
+    return data;
+  }
+
+  // 3. Helper kiểm tra đối tượng Record kiểu an toàn
+  private isObject(val: unknown): val is Record<string, unknown> {
+    return typeof val === 'object' && val !== null;
+  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
@@ -33,16 +45,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
 
-    //  Kiểm tra nếu là lỗi HTTP tiêu chuẩn
+    // TH 1: HTTP Exception tiêu chuẩn (REST Direct Call)
     if (exception instanceof HttpException) {
       statusCode = exception.getStatus();
       const resResponse = exception.getResponse();
 
-      if (
-        typeof resResponse === 'object' &&
-        resResponse !== null &&
-        'message' in resResponse
-      ) {
+      if (this.isObject(resResponse) && 'message' in resResponse) {
         const errorBody = resResponse as { message: string | string[] };
         message = errorBody.message;
       } else if (typeof resResponse === 'string') {
@@ -51,35 +59,44 @@ export class AllExceptionsFilter implements ExceptionFilter {
         message = exception.message;
       }
     }
-    // Nếu là lỗi từ NATS Microservice / RPC Custom Object
-    else if (typeof exception === 'object' && exception !== null) {
-      const rpcErr = exception as RpcCustomError;
+    // TH 2: Lỗi truyền qua NATS Microservice / RPC Proxy
+    else if (this.isObject(exception)) {
+      const errObj = exception;
 
-      // Lỗi nằm trực tiếp trong rpcErr.error (NestJS NATS thường bọc trong .error)
-      if (typeof rpcErr.error === 'object' && rpcErr.error !== null) {
-        const nestedErr = rpcErr.error;
-        statusCode =
-          nestedErr.statusCode ??
-          nestedErr.status ??
-          rpcErr.statusCode ??
-          statusCode;
-        message = nestedErr.message ?? rpcErr.message ?? message;
-      }
-      // Lỗi nằm ở root object { statusCode: 409, message: '...' }
-      else {
-        if (rpcErr.statusCode || rpcErr.status) {
-          statusCode = rpcErr.statusCode ?? rpcErr.status ?? statusCode;
+      // Tìm vị trí chứa thông tin lỗi chính
+      const rawPayload = errObj.error ?? errObj.response ?? errObj;
+      const parsedError = this.safeParseJson(rawPayload);
+
+      if (this.isObject(parsedError)) {
+        // Lấy status code từ các vị trí phổ biến
+        const rawStatus =
+          parsedError.statusCode ??
+          parsedError.status ??
+          errObj.statusCode ??
+          errObj.status;
+
+        statusCode = this.parseStatusCode(rawStatus, statusCode);
+
+        // Lấy message
+        const rawMsg = parsedError.message ?? errObj.message;
+        if (typeof rawMsg === 'string' || Array.isArray(rawMsg)) {
+          message = rawMsg as string | string[];
         }
-        if (rpcErr.message) {
-          message = rpcErr.message;
-        }
+      } else if (typeof parsedError === 'string') {
+        message = parsedError;
       }
+    } else if (typeof exception === 'string') {
+      message = exception;
     }
+
+    // Đảm bảo tuyệt đối statusCode là Integer hợp lệ
+    statusCode = this.parseStatusCode(
+      statusCode,
+      HttpStatus.INTERNAL_SERVER_ERROR,
+    );
 
     // Lấy Correlation ID ngầm từ AsyncLocalStorage
     const correlationId = RequestContext.get('correlationId');
-
-    // Gắn Correlation ID vào Response Header cho Client
     if (correlationId) {
       response.setHeader('X-Correlation-ID', correlationId);
     }
@@ -102,6 +119,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       handlerName,
     );
 
+    // Trả về cho Client
     response.status(statusCode).json({
       success: false,
       statusCode,

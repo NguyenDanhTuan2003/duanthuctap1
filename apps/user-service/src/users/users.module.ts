@@ -4,8 +4,7 @@ import { UsersController } from './users.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { User } from './schemas/user.schema';
 import { UserSchema } from './schemas/user.schema';
-
-import { DatabaseModule } from '@app/database/database.module';
+import { DatabaseModule } from '@app/commons/database/database.module';
 
 @Module({
   imports: [

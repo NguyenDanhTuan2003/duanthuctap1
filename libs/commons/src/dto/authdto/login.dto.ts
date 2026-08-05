@@ -8,4 +8,5 @@ export class loginDto {
   @MinLength(6, { message: 'Mật khẩu phải có ít nhất 6 ký tự' })
   @IsNotEmpty({ message: 'Mật khẩu không được để trống' })
   password: string;
+  expiresAt?: string;
 }

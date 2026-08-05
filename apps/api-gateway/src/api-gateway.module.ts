@@ -6,8 +6,8 @@ import { AccesstokenStrategy } from '@app/commons/guards/accesstoken.strategy';
 import { RefreshtokenStrategy } from '@app/commons/guards/refreshtoken.strategy';
 import { CustomWinstonLogger } from '@app/commons/loggers/my.logger';
 import { AppConfigModule } from '@app/commons/config/config.module';
-import { RedisModule } from '@app/database/redis.module';
-import { ConfigService } from '@nestjs/config'; // 👈 Import ConfigService
+import { RedisModule } from '@app/commons/database/redis.module';
+import { ConfigService } from '@nestjs/config';
 
 @Module({
   imports: [

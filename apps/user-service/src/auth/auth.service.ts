@@ -8,8 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { IUser, RfPayload } from '@app/commons/interfaces/user.interface';
 import { loginDto } from '@app/commons/dto/authdto/login.dto';
-import { RpcException } from '@nestjs/microservices';
-import { REDIS_CLIENT } from '@app/database/redis.module';
+import { ClientProxy, RpcException } from '@nestjs/microservices';
+import { REDIS_CLIENT } from '@app/commons/database/redis.module';
 import Redis from 'ioredis';
 
 @Injectable()
@@ -19,6 +19,7 @@ export class AuthService {
     private readonly userModel: Model<UserDocument>,
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
+    @Inject('NATS_CLIENT') private readonly client: ClientProxy,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
@@ -95,7 +96,6 @@ export class AuthService {
   async register(
     register: registerDto,
   ): Promise<{ success: boolean; message: string; data: IUser }> {
-    // 👈 Sửa Partial<IUser> thành IUser
     const { email } = register;
     const checkemail = await this.userModel.findOne({ email });
 
@@ -114,7 +114,6 @@ export class AuthService {
     const userPlain = user.toObject();
     const { _id, fullname, role } = userPlain;
 
-    // Đảm bảo object trả về khớp với kiểu IUser
     const finalData: IUser = {
       _id: _id.toString(),
       email,
@@ -135,7 +134,8 @@ export class AuthService {
     return await bcrypt.compare(password, checkPassword);
   }
 
-  async login(body: loginDto, deviceId: string) {
+  async login(body: loginDto & { deviceId: string }) {
+    const { deviceId } = body;
     const user = await this.userModel.findOne({ email: body.email });
     if (!user) {
       throw this.createRpcError(401, 'Tài khoản không tồn tại');
@@ -181,6 +181,52 @@ export class AuthService {
       accessToken,
       refreshToken,
     };
+  }
+
+  async aproval_login(body: loginDto, deviceId: string) {
+    const user = await this.userModel.findOne({ email: body.email });
+
+    if (!user) {
+      throw this.createRpcError(404, 'Người dùng không tồn tại');
+    }
+
+    const payload = {
+      fullname: user.fullname,
+      deviceId,
+      ...body,
+    };
+
+    const isPendingApproval = this.check_aproval(payload, 'đăng nhập');
+
+    if (isPendingApproval) {
+      return {
+        message: 'Đang chờ phê duyệt',
+      };
+    }
+
+    return this.login(payload);
+  }
+
+  check_aproval(
+    data: loginDto & { fullname: string; deviceId: string },
+    action: string,
+  ): boolean {
+    if (action === 'đăng nhập') {
+      const payload = {
+        fullname: data.fullname,
+        deviceId: data.deviceId,
+        action,
+        data: {
+          ...data,
+          deviceId: data.deviceId,
+        },
+        expiresAt: data.expiresAt,
+      };
+      this.client.emit('approval.request', payload);
+      return true;
+    }
+
+    return false;
   }
 
   async logout(rawtoken: string) {

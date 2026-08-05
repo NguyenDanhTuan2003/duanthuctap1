@@ -1,6 +1,9 @@
 {
   "compilerOptions": {
-    "types": ["node", "jest"],
+    "types": [
+      "node",
+      "jest"
+    ],
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "resolvePackageJsonExports": true,
@@ -29,8 +32,12 @@
       "@app/commons/*": [
         "libs/commons/src/*"
       ],
-      "@app/database": ["database"],           
-      "@app/database/*": ["database/*"]
+      "@app/database": [
+        "database"
+      ],
+      "@app/database/*": [
+        "database/*"
+      ]
     }
   },
   "include": [

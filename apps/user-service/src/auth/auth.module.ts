@@ -4,7 +4,9 @@ import { AuthController } from './auth.controller';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { UsersModule } from '../users/users.module';
-import { RedisModule } from '@app/database/redis.module';
+import { RedisModule } from '@app/commons/database/redis.module';
+import { ClientsModule, Transport } from '@nestjs/microservices';
+import { AppConfigModule } from '@app/commons/config/config.module';
 
 @Module({
   imports: [
@@ -20,6 +22,23 @@ import { RedisModule } from '@app/database/redis.module';
         },
       }),
     }),
+    ClientsModule.registerAsync([
+      {
+        name: 'NATS_CLIENT',
+        imports: [AppConfigModule],
+        useFactory: (configService: ConfigService) => ({
+          transport: Transport.NATS,
+          options: {
+            servers: [
+              configService.get<string>('NATS_URL') ||
+                configService.get<string>('nats.url') ||
+                'nats://127.0.0.1:4222',
+            ],
+          },
+        }),
+        inject: [ConfigService],
+      },
+    ]),
     UsersModule,
   ],
   controllers: [AuthController],

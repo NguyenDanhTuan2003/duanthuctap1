@@ -5,7 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import Redis from 'ioredis';
 import { IUser } from '../interfaces/user.interface';
-import { REDIS_CLIENT } from '@app/database/redis.module';
+import { REDIS_CLIENT } from '@app/commons/database/redis.module';
 
 @Injectable()
 export class AccesstokenStrategy extends PassportStrategy(

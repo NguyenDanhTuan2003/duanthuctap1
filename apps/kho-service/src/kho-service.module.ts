@@ -3,11 +3,11 @@ import { KhoController } from './kho-service.controller';
 import { KhoService } from './kho-service.service';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Kho, KhoSchema } from './schemas/kho.schema';
-import { DatabaseModule } from '@app/database/database.module';
+import { DatabaseModule } from '@app/commons/database/database.module';
 import { CustomWinstonLogger } from '@app/commons/loggers/my.logger';
 import { ClientsModule, Transport } from '@nestjs/microservices';
 import { AppConfigModule } from '@app/commons/config/config.module';
-import { ConfigService } from '@nestjs/config'; // 👈 Import ConfigService
+import { ConfigService } from '@nestjs/config';
 
 @Module({
   imports: [

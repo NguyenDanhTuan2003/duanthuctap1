@@ -17,6 +17,24 @@
         "tsConfigPath": "apps/api-gateway/tsconfig.app.json"
       }
     },
+    "approval-service": {
+      "type": "application",
+      "root": "apps/approval-service",
+      "entryFile": "main",
+      "sourceRoot": "apps/approval-service/src",
+      "compilerOptions": {
+        "tsConfigPath": "apps/approval-service/tsconfig.app.json"
+      }
+    },
+    "commons": {
+      "type": "library",
+      "root": "libs/commons",
+      "entryFile": "index",
+      "sourceRoot": "libs/commons/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/commons/tsconfig.lib.json"
+      }
+    },
     "kho-service": {
       "type": "application",
       "root": "apps/kho-service",
@@ -33,15 +51,6 @@
       "sourceRoot": "apps/user-service/src",
       "compilerOptions": {
         "tsConfigPath": "apps/user-service/tsconfig.app.json"
-      }
-    },
-    "commons": {
-      "type": "library",
-      "root": "libs/commons",
-      "entryFile": "index",
-      "sourceRoot": "libs/commons/src",
-      "compilerOptions": {
-        "tsConfigPath": "libs/commons/tsconfig.lib.json"
       }
     }
   }

@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  nats:
+    image: nats:latest
+    container_name: nats-server
+    ports:
+      - "4222:4222" # Port NATS Client kết nối Microservices
+      - "8222:8222" # Port HTTP Monitoring Dashboard
+    restart: always
+
+  redis:
+    image: redis:alpine
+    container_name: redis-local
+    ports:
+      - "6379:6379" # Port Redis Client
+    restart: always

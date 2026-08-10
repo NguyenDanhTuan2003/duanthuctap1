@@ -16,7 +16,7 @@ async function bootstrap() {
     transport: Transport.NATS,
     options: {
       servers: [`${process.env.NATS_URL}`],
-      queue: 'kho_service_queue',
+      queue: 'approval_service_queue',
     },
   });
 
@@ -35,7 +35,8 @@ async function bootstrap() {
 
   await app.startAllMicroservices();
 
-  const HTTP_PORT = process.env.APPROVAL_PORT || 3001;
+  const HTTP_PORT = process.env.APPROVAL_PORT || 3003;
+  await app.startAllMicroservices();
   await app.listen(HTTP_PORT);
 
   console.log(

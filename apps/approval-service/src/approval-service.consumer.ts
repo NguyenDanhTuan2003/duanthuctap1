@@ -11,6 +11,7 @@ export class ApprovalServiceConsumer {
 
   @MessagePattern('approval.request')
   async approvalrequest(@Payload() data: ApprovalPayloadDto) {
+    console.log('đến chỗ lưu db rồi nhé ', data);
     return this.approvalServiceService.approvalrequest(data);
   }
 }

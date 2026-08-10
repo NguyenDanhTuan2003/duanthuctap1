@@ -28,6 +28,19 @@ export class ApprovalServiceService {
   ) {}
 
   async approvalrequest(data: ApprovalPayloadDto) {
+    const isExist = await this.approvalRequestModel.findOne({
+      requestName: data.action,
+      'payload.email': data.data.email,
+      status: ApprovalStatus.PENDING,
+    });
+
+    if (isExist) {
+      return {
+        message:
+          'Bạn đang có 1 yêu cầu chờ duyệt rồi, vui lòng đợi Admin xử lý!',
+      };
+    }
+
     const savedb = {
       requestName: data.action,
       expiresAt: data.expiresAt,
@@ -35,10 +48,12 @@ export class ApprovalServiceService {
       createdByUserName: data.fullname,
       payload: data.data,
     };
-    return this.approvalRequestModel.create(savedb);
+    await this.approvalRequestModel.create(savedb);
+
+    return { message: 'Đang chờ phê duyệt' };
   }
 
-  async approved_update(id: number, status: string, user: IUser) {
+  async approved_update(id: string, status: string, user: IUser) {
     if (user.role !== 'ADMIN') {
       throw new ForbiddenException('Bạn không có quyền duyệt đơn này');
     }
@@ -48,7 +63,7 @@ export class ApprovalServiceService {
     const data = await this.approvalRequestModel.findByIdAndUpdate(
       { _id: id },
       { status: formattedStatus },
-      { new: true },
+      { new: true, lean: true },
     );
 
     if (!data) {
@@ -93,7 +108,7 @@ export class ApprovalServiceService {
     return this.approvalRequestModel.find({ status: ApprovalStatus.PENDING });
   }
 
-  async reject_update(id: number, status: string, user: IUser) {
+  async reject_update(id: string, status: string, user: IUser) {
     if (user.role !== 'ADMIN') {
       throw new ForbiddenException('Bạn không có quyền duyệt đơn này');
     }
@@ -116,7 +131,7 @@ export class ApprovalServiceService {
       approvedAt: new Date(),
     };
 
-    if (formattedStatus === ApprovalStatus.REJECTED && !data.expiresAt) {
+    if (formattedStatus === ApprovalStatus.REJECTED) {
       this.client.emit('approval.response', update_data);
     }
 

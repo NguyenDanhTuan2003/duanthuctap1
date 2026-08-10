@@ -1,13 +1,25 @@
-import { Controller, Headers } from '@nestjs/common';
-import { EventPattern, MessagePattern, Payload } from '@nestjs/microservices';
+import { Controller, Headers, Inject } from '@nestjs/common';
+import {
+  ClientProxy,
+  EventPattern,
+  MessagePattern,
+  Payload,
+} from '@nestjs/microservices';
+import * as crypto from 'crypto';
 import { AuthService } from './auth.service';
 import { registerDto } from '@app/commons/dto/authdto/register.dto';
 import { loginDto } from '@app/commons/dto/authdto/login.dto';
 import * as userInterface from '@app/commons/interfaces/user.interface';
+import { REDIS_CLIENT } from '@app/commons/database/redis.module';
+import Redis from 'ioredis';
 
 @Controller()
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Inject('NATS_CLIENT') private readonly client: ClientProxy,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
 
   @MessagePattern('auth.register')
   async register(
@@ -19,6 +31,10 @@ export class AuthController {
   @MessagePattern('auth.login')
   async login(@Payload() data: { body: loginDto; deviceId: string }) {
     return await this.authService.aproval_login(data.body, data.deviceId);
+  }
+  @MessagePattern('auth.tokens')
+  async taotoken(@Payload() data: userInterface.IApprovedSuccessPayload) {
+    return await this.authService.taotoken(data);
   }
 
   @MessagePattern('auth.refresh_token')
@@ -40,9 +56,36 @@ export class AuthController {
   async aproval_login(@Payload() data: loginDto & { deviceId: string }) {
     return await this.authService.login(data);
   }
-  @EventPattern('approval.response') // Dùng EventPattern vì gửi bằng client.emit
+
+  @EventPattern('approval.response')
   async aproval_reponse(@Payload() data: userInterface.IApprovalUpdateData) {
-    const newdata = data.payload as loginDto & { deviceId: string };
-    return await this.authService.login(newdata);
+    if (String(data.status) == 'APPROVED') {
+      const newdata = data.payload as userInterface.IApprovedSuccessPayload;
+      //tạo id lưu redis để client gửi về kèm id này
+      const claimCode = crypto.randomUUID();
+      // Lưu vào Redis, thời hạn 5 phút (300 giây)
+      const claimKey = `claim_ticket:${newdata.email}:${newdata.deviceId}`;
+      await this.redis.set(claimKey, claimCode, 'EX', 300);
+      const payloadtoken = {
+        email: newdata.email,
+        deviceId: newdata.deviceId,
+        role: newdata.role,
+        fullname: newdata.fullname,
+        status: newdata.status,
+        claimCode,
+      };
+
+      this.client.emit('approved.success', payloadtoken);
+    } else if (String(data.status) === 'REJECTED') {
+      const newdata = data.payload as userInterface.IApprovedSuccessPayload;
+      this.client.emit('approval.reject', {
+        email: newdata.email,
+        deviceId: newdata.deviceId,
+        role: newdata.role,
+        fullname: newdata.fullname,
+        status: newdata.status,
+        message: 'Yêu cầu đăng nhập của bạn đã bị từ chối!',
+      });
+    }
   }
 }

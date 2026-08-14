@@ -8,6 +8,7 @@ import {
 import { Request, Response } from 'express';
 import { CustomWinstonLogger, RequestContext } from '../loggers/my.logger';
 
+//decorator Catch dùng để bắt tất cả các lỗi của app
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   constructor(private readonly logger: CustomWinstonLogger) {}
@@ -37,6 +38,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     return typeof val === 'object' && val !== null;
   }
 
+  //hàm bắt lỗi
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -53,10 +55,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (this.isObject(resResponse) && 'message' in resResponse) {
         const errorBody = resResponse as { message: string | string[] };
         message = errorBody.message;
+        //lỗi này thường là dto và throw ném vào obj
       } else if (typeof resResponse === 'string') {
         message = resResponse;
+        //lỗi này thường là throw chỉ viết string
       } else {
         message = exception.message;
+        //lỗi còn lại k biết sẽ name vào thư viện mặc định bắt ttas cả các lỗi đc viết bởi js
       }
     }
     // TH 2: Lỗi truyền qua NATS Microservice / RPC Proxy

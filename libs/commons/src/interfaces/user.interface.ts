@@ -42,6 +42,7 @@ export interface IApprovalUpdateData {
   status: ApprovalStatus;
   approvedByUserName: string;
   approvedAt: Date;
+  message?: string;
   expiresAt?: Date | string | null;
   [key: string]: unknown; // Cho phép giữ lại các field khác của document Mongoose (...data)
 }

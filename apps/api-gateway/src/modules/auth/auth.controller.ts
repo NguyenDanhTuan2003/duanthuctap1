@@ -9,6 +9,7 @@ import {
   Headers,
   Patch,
   Param,
+  Get,
 } from '@nestjs/common';
 import { ClientProxy, EventPattern, Payload } from '@nestjs/microservices';
 import { firstValueFrom } from 'rxjs';
@@ -20,6 +21,9 @@ import { registerDto } from '@app/commons/dto/authdto/register.dto';
 import { RefreshTokenGuard } from '@app/commons/guards/refreshtoken.guard';
 import { AppSocketGateway } from '../../socket/socket.gateway';
 import { AccessTokenGuard, CurrentUser } from '@app/commons';
+import { Approval_login_dto } from '@app/commons/dto/aprovaldto/aproval_login.dto';
+import { Admin_reject_dto } from '@app/commons/dto/aprovaldto/admin.reject.dto';
+import { Admin_approved_dto } from '@app/commons/dto/aprovaldto/admin.aproved.dto';
 
 @Controller('api')
 export class AuthController {
@@ -47,7 +51,6 @@ export class AuthController {
     @Headers('x-device-id') deviceId: string,
     @Res({ passthrough: true }) response: express.Response,
   ) {
-    // Đóng gói { body, deviceId } khớp chính xác với DTO Microservice đang chờ
     const tokens: userInterface.AuthTokensResponse = await firstValueFrom(
       this.natsClient.send('auth.login', { body, deviceId }),
     );
@@ -79,7 +82,7 @@ export class AuthController {
 
   @Post('auth/client_login')
   async clientlogin(
-    @Body() body: userInterface.IApprovedSuccessPayload,
+    @Body() body: Approval_login_dto,
     // tự gửi message về cho client chứ k cần custom thủ công
     @Res({ passthrough: true }) response: express.Response,
   ) {
@@ -114,7 +117,7 @@ export class AuthController {
     // Tìm đúng cái Room hoặc SocketID của thiết bị đó để gửi tin nhắn
     // Giả sử bạn đang gom người dùng vào các room dựa trên deviceId
     console.log(
-      '🔥 NATS ĐÃ GỌI TỚI GATEWAY, CHUẨN BỊ BẮN SOCKET CHO:',
+      'NATS ĐÃ GỌI TỚI GATEWAY APROVED, CHUẨN BỊ BẮN SOCKET CHO:',
       data.deviceId,
     );
     this.socketGateway.server.to(data.deviceId).emit('login_approved', {
@@ -122,10 +125,14 @@ export class AuthController {
       ...data,
     });
   }
-  @EventPattern('approved.reject')
+  @EventPattern('approval.reject')
   pushSocketToClientReject(
     @Payload() data: userInterface.IApprovedSuccessPayload,
   ) {
+    console.log(
+      'NATS ĐÃ GỌI TỚI GATEWAY REJECT, CHUẨN BỊ BẮN SOCKET CHO:',
+      data.deviceId,
+    );
     this.socketGateway.server.to(data.deviceId).emit('login_reject', {
       ...data,
     });
@@ -207,14 +214,14 @@ export class AuthController {
   @Patch('admin/:id/approval') // 2. Mở đường dẫn HTTP
   async approved(
     @Param('id') id: string,
-    @Body('status') status: string,
+    @Body() dto: Admin_approved_dto,
     @CurrentUser() user: userInterface.IUser, // 3. Lấy thông tin user từ Token
   ) {
     // 4. Gửi NATS và ép kiểu sang Promise bằng firstValueFrom
     const check = await firstValueFrom(
       this.natsClient.send<Record<string, unknown>>('admin.approve.request', {
         id,
-        status,
+        status: dto.status,
         user,
       }),
     );
@@ -226,19 +233,40 @@ export class AuthController {
   @Patch('admin/:id/reject') // 2. Mở đường dẫn HTTP
   async reject(
     @Param('id') id: string,
-    @Body('status') status: string,
+    @Body() dto: Admin_reject_dto,
     @CurrentUser() user: userInterface.IUser,
   ) {
     // 4. Gửi NATS và ép kiểu sang Promise bằng firstValueFrom
     const check = await firstValueFrom(
       this.natsClient.send<Record<string, unknown>>('admin.reject.request', {
         id,
-        status,
+        status: dto.status,
         user,
       }),
     );
 
     // 5. Trả kết quả về cho Client (Postman)
     return check;
+  }
+  @UseGuards(AccessTokenGuard)
+  @Get('admin/getallaproval')
+  async getallaproval(@CurrentUser() user: userInterface.IUser) {
+    return await firstValueFrom(
+      this.natsClient.send<Record<string, unknown>>(
+        'admin.getall.aproval',
+        user,
+      ),
+    );
+  }
+  @EventPattern('approval.timeout')
+  aproval_timeout(
+    @Payload()
+    data: userInterface.IApprovedSuccessPayload & { message: string },
+  ) {
+    console.log(
+      'Nats đã bắn dữ liệu cho gateway chuẩn bị bắn SOCKET cho:',
+      data.deviceId,
+    );
+    this.socketGateway.server.to(data.deviceId).emit('login_timeout', data);
   }
 }

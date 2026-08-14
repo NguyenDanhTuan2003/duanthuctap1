@@ -12,6 +12,7 @@ import { loginDto } from '@app/commons/dto/authdto/login.dto';
 import * as userInterface from '@app/commons/interfaces/user.interface';
 import { REDIS_CLIENT } from '@app/commons/database/redis.module';
 import Redis from 'ioredis';
+import { firstValueFrom } from 'rxjs';
 
 @Controller()
 export class AuthController {
@@ -47,19 +48,10 @@ export class AuthController {
     );
   }
 
-  @MessagePattern('auth.logout')
-  async logout(@Payload() data: { token: string }) {
-    return await this.authService.logout(data.token);
-  }
-
-  @MessagePattern('auth.aproval_login')
-  async aproval_login(@Payload() data: loginDto & { deviceId: string }) {
-    return await this.authService.login(data);
-  }
-
   @EventPattern('approval.response')
   async aproval_reponse(@Payload() data: userInterface.IApprovalUpdateData) {
     if (String(data.status) == 'APPROVED') {
+      console.log('===> Đã chui vào nhánh IF (không bắn approval.timeout)');
       const newdata = data.payload as userInterface.IApprovedSuccessPayload;
       //tạo id lưu redis để client gửi về kèm id này
       const claimCode = crypto.randomUUID();
@@ -75,17 +67,45 @@ export class AuthController {
         claimCode,
       };
 
-      this.client.emit('approved.success', payloadtoken);
+      await firstValueFrom(this.client.emit('approved.success', payloadtoken));
     } else if (String(data.status) === 'REJECTED') {
+      console.log('===> Đã chui vào nhánh IF (không bắn approval.timeout)');
       const newdata = data.payload as userInterface.IApprovedSuccessPayload;
-      this.client.emit('approval.reject', {
+      await firstValueFrom(
+        this.client.emit('approval.reject', {
+          email: newdata.email,
+          deviceId: newdata.deviceId,
+          role: newdata.role,
+          fullname: newdata.fullname,
+          status: newdata.status,
+          message: data.message,
+        }),
+      );
+    } else {
+      console.log(
+        '===> Đã chui vào nhánh ELSE (chuẩn bị bắn approval.timeout sang Gateway)',
+      );
+
+      const newdata = data.payload as userInterface.IApprovedSuccessPayload;
+
+      const timeoutPayload = {
         email: newdata.email,
         deviceId: newdata.deviceId,
         role: newdata.role,
         fullname: newdata.fullname,
-        status: newdata.status,
-        message: 'Yêu cầu đăng nhập của bạn đã bị từ chối!',
-      });
+        status: 'EXPIRED',
+        message:
+          data.message ||
+          `Đơn duyệt này đã hết hạn từ ${data.expiresAt?.toString()}`,
+      };
+
+      await firstValueFrom(
+        this.client.emit('approval.timeout', timeoutPayload),
+      );
+
+      console.log(
+        '>>> Đã emit event approval.timeout sang NATS/Gateway thành công!',
+      );
     }
   }
 }

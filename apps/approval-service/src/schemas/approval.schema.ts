@@ -44,6 +44,12 @@ export class Approval {
 
   @Prop()
   rejectReason?: string; // Lý do từ chối
+
+  @Prop({ type: Date })
+  rejectAt?: Date; // Thời gian từ chối
+
+  @Prop()
+  rejectByUserName?: string; // Tên người từ chối
 }
 
 export const ApprovalRequestSchema = SchemaFactory.createForClass(Approval);

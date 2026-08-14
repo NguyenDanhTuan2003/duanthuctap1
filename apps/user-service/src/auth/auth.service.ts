@@ -139,7 +139,18 @@ export class AuthService {
     return await bcrypt.compare(password, checkPassword);
   }
   async taotoken(payload: IApprovedSuccessPayload) {
-    const user = await this.userModel.findOne({ email: payload.email });
+    const { claimCode, email, deviceId } = payload;
+    if (!email || !deviceId || !claimCode) {
+      throw this.createRpcError(400, 'Thiếu thông tin');
+    }
+
+    const claimKey = `claim_ticket:${email}:${payload.deviceId}`;
+    const kiemtraid = await this.redis.get(claimKey);
+    if (kiemtraid != claimCode) {
+      throw this.createRpcError(401, 'Mã không hợp lệ hoặc hết hạn');
+    }
+    await this.redis.del(claimKey);
+    const user = await this.userModel.findOne({ email });
     if (!user) {
       throw this.createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
     }

@@ -4,6 +4,8 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
   SubscribeMessage,
+  ConnectedSocket,
+  MessageBody,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 
@@ -27,8 +29,13 @@ export class AppSocketGateway
 
   // Lắng nghe Client gửi lên mã deviceId để gom vào "Room"
   @SubscribeMessage('register_device')
-  handleRegisterDevice(client: Socket, deviceId: string) {
-    client.join(deviceId); // Cho Client vào 1 phòng tên là deviceId
-    console.log(`Client ${client.id} joined room: ${deviceId}`);
+  async handleRegisterDevice(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: string | { deviceId: string },
+  ) {
+    const deviceId = typeof data === 'string' ? data : data?.deviceId;
+    if (deviceId) {
+      await client.join(deviceId);
+    }
   }
 }

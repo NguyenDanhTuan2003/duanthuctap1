@@ -1,31 +1,36 @@
-import { Type } from 'class-transformer';
 import {
   IsDateString,
   IsNotEmpty,
   IsOptional,
   IsString,
-  ValidateNested,
 } from 'class-validator';
-import { loginDto } from '../authdto/login.dto';
 
 export class ApprovalPayloadDto {
   @IsString()
   @IsNotEmpty()
   action: string;
 
-  @ValidateNested()
-  @Type(() => loginDto)
-  data: loginDto;
-
   @IsOptional()
   @IsDateString()
   expiresAt?: string | Date;
 
   @IsString()
-  @IsOptional()
-  fullname?: string;
+  @IsNotEmpty()
+  fullname: string;
+
+  @IsString()
+  @IsNotEmpty()
+  deviceId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  email: string;
 
   @IsString()
   @IsOptional()
-  deviceId?: string;
+  user_id?: string;
+
+  @IsString()
+  @IsOptional()
+  role?: string;
 }

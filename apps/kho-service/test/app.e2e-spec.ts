@@ -1,14 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import * as request from 'supertest';
-import { KhoService1Module } from '../src/kho-service.module';
+import request from 'supertest';
+import { KhoServiceModule } from '../src/kho-service.module';
+import { Server } from 'http';
 
-describe('KhoService1Controller (e2e)', () => {
+describe('KhoServiceController (e2e)', () => {
   let app: INestApplication;
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [KhoService1Module],
+      imports: [KhoServiceModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
@@ -16,7 +17,7 @@ describe('KhoService1Controller (e2e)', () => {
   });
 
   it('/ (GET)', () => {
-    return request(app.getHttpServer())
+    return request(app.getHttpServer() as Server)
       .get('/')
       .expect(200)
       .expect('Hello World!');

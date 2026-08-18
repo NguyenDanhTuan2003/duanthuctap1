@@ -1,14 +1,15 @@
-import { Global, Module } from '@nestjs/common';
+import { Module, Global } from '@nestjs/common';
 import { ClientsModule, Transport } from '@nestjs/microservices';
+import { CustomNatsClient } from './custom-nats.client';
 import { ConfigService } from '@nestjs/config';
-import { AppConfigModule } from '@app/commons/config/config.module';
+import { AppConfigModule } from '../config/config.module';
 
 @Global()
 @Module({
   imports: [
     ClientsModule.registerAsync([
       {
-        name: 'NATS_CLIENT',
+        name: 'NATS_SERVICE', // <-- Đã đồng nhất thành NATS_SERVICE
         imports: [AppConfigModule],
         useFactory: (configService: ConfigService) => ({
           transport: Transport.NATS,
@@ -24,6 +25,7 @@ import { AppConfigModule } from '@app/commons/config/config.module';
       },
     ]),
   ],
-  exports: [ClientsModule],
+  providers: [CustomNatsClient],
+  exports: [CustomNatsClient, ClientsModule],
 })
-export class NatsClientModule {}
+export class CustomNatsModule {}

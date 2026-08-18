@@ -9,7 +9,7 @@ export class ApprovalServiceConsumer {
     private readonly approvalServiceService: ApprovalServiceService,
   ) {}
 
-  @MessagePattern('approval.request')
+  @MessagePattern('approval.user.response')
   async approvalrequest(@Payload() data: ApprovalPayloadDto) {
     console.log('đến chỗ lưu db rồi nhé ', data);
     return this.approvalServiceService.approvalrequest(data);

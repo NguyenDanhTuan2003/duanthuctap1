@@ -10,6 +10,8 @@ import Redis from 'ioredis';
 
 export const REDIS_CLIENT = 'REDIS_CLIENT';
 
+//Ong này k có trong module viết sẵn của nest nên phải nhét nó vào là của
+// nest thông qua provider đói với ông như mongo thì có mongose hay typeorm nó đã được viết 1 thư viện moduke rồi
 const RedisProvider: Provider = {
   provide: REDIS_CLIENT,
   useFactory: (configService: ConfigService) => {

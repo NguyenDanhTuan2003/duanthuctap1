@@ -16,7 +16,7 @@ interface User {
 export class KhoService {
   constructor(
     @InjectModel(Kho.name) private readonly khoModel: Model<Kho>,
-    @Inject('USER_SERVICE') private readonly userClient: ClientProxy,
+    @Inject('NATS_SERVICE') private readonly client: ClientProxy,
   ) {}
 
   async getKhobyId(userId: string) {
@@ -39,7 +39,7 @@ export class KhoService {
     );
     if (uniqueUserIds.length === 0) return danhsachKho;
     const thongtinuser = await firstValueFrom<User[]>(
-      this.userClient.send('users.get_batch', { ids: uniqueUserIds }),
+      this.client.send('users.get_batch', { ids: uniqueUserIds }),
     );
 
     const userMap: Record<string, User> = {};

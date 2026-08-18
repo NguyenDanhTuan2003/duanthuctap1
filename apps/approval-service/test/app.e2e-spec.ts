@@ -1,14 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import * as request from 'supertest';
-import { ApprovedServiceModule } from '../src/approval-service.module';
+import request from 'supertest';
+import { ApprovalServiceModule } from '../src/approval-service.module';
+import { Server } from 'http';
 
-describe('ApprovedServiceController (e2e)', () => {
+describe('ApprovalServiceController (e2e)', () => {
   let app: INestApplication;
 
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [ApprovedServiceModule],
+      imports: [ApprovalServiceModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
@@ -16,7 +17,7 @@ describe('ApprovedServiceController (e2e)', () => {
   });
 
   it('/ (GET)', () => {
-    return request(app.getHttpServer())
+    return request(app.getHttpServer() as Server)
       .get('/')
       .expect(200)
       .expect('Hello World!');

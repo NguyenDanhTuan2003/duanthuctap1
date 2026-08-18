@@ -37,7 +37,8 @@ export class ApprovalExpirationProcessor extends WorkerHost {
       const date = Date.now();
       if (update_data.expiresAt) {
         const expiresAtTimestamp = new Date(update_data.expiresAt).getTime();
-        if (date > expiresAtTimestamp) {
+        const TOLERANCE_MS = 5000;
+        if (date > expiresAtTimestamp + TOLERANCE_MS) {
           update_data.message =
             'Đơn được chạy nhưng muộn do lỗi sever hoặc bên thứ 3';
           update_data.status = 'APPROVED';

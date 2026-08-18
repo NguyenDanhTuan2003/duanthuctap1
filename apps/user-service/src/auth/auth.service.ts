@@ -6,16 +6,13 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { registerDto } from '@app/commons/dto/authdto/register.dto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import {
-  IUser,
-  RfPayload,
-  IApprovedSuccessPayload,
-} from '@app/commons/interfaces/user.interface';
+import { IUser, RfPayload } from '@app/commons/interfaces/user.interface';
 import { loginDto } from '@app/commons/dto/authdto/login.dto';
-import { ClientProxy, RpcException } from '@nestjs/microservices';
+import { RpcException } from '@nestjs/microservices';
 import { REDIS_CLIENT } from '@app/commons/database/redis.module';
 import Redis from 'ioredis';
-import { firstValueFrom } from 'rxjs';
+import { createRpcError } from 'libs/commons/helpers/throw_nat_custom';
+import { CustomNatsClient } from '@app/commons/custom_natsclient_traceid/custom-nats.client';
 
 @Injectable()
 export class AuthService {
@@ -24,24 +21,11 @@ export class AuthService {
     private readonly userModel: Model<UserDocument>,
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
-    @Inject('NATS_CLIENT') private readonly client: ClientProxy,
+    private readonly client: CustomNatsClient,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   // Helper throw RpcException chuẩn hóa giúp Gateway parse 100% chính xác
-  private createRpcError(
-    statusCode: number,
-    message: string | string[],
-  ): RpcException {
-    return new RpcException({
-      statusCode,
-      message,
-      error: {
-        statusCode,
-        message,
-      },
-    });
-  }
 
   async createAccessToken(payload: Record<string, unknown>): Promise<string> {
     return await this.jwtService.signAsync(payload, {
@@ -65,10 +49,7 @@ export class AuthService {
 
       const data = await this.userModel.findById(verify._id);
       if (!data || data.status !== 'ACTIVE') {
-        throw this.createRpcError(
-          401,
-          'Tài khoản không tồn tại hoặc đã bị khóa',
-        );
+        throw createRpcError(401, 'Tài khoản không tồn tại hoặc đã bị khóa');
       }
 
       const { _id, fullname, email, role, status } = data;
@@ -84,10 +65,7 @@ export class AuthService {
       return { accessToken };
     } catch (error) {
       if (error instanceof RpcException) throw error;
-      throw this.createRpcError(
-        401,
-        'Refresh Token không hợp lệ hoặc đã hết hạn',
-      );
+      throw createRpcError(401, 'Refresh Token không hợp lệ hoặc đã hết hạn');
     }
   }
 
@@ -105,7 +83,7 @@ export class AuthService {
     const checkemail = await this.userModel.findOne({ email });
 
     if (checkemail) {
-      throw this.createRpcError(409, 'Email này đã tồn tại');
+      throw createRpcError(409, 'Email này đã tồn tại');
     }
 
     const hashpassword = await this.encodePassword(register.password);
@@ -138,69 +116,19 @@ export class AuthService {
   ): Promise<boolean> {
     return await bcrypt.compare(password, checkPassword);
   }
-  async taotoken(payload: IApprovedSuccessPayload) {
-    const { claimCode, email, deviceId } = payload;
-    if (!email || !deviceId || !claimCode) {
-      throw this.createRpcError(400, 'Thiếu thông tin');
-    }
 
-    const claimKey = `claim_ticket:${email}:${payload.deviceId}`;
-    const kiemtraid = await this.redis.get(claimKey);
-    if (kiemtraid != claimCode) {
-      throw this.createRpcError(401, 'Mã không hợp lệ hoặc hết hạn');
-    }
-    await this.redis.del(claimKey);
-    const user = await this.userModel.findOne({ email });
-    if (!user) {
-      throw this.createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
-    }
-    const userIdStr = user._id.toString();
-    const data_accesstoken = {
-      _id: userIdStr,
-      fullname: user.fullname,
-      email: user.email,
-      role: user.role,
-      status: user.status,
-      deviceId: payload.deviceId,
-    };
-
-    const data = {
-      _id: userIdStr,
-      fullname: user.fullname,
-      email: user.email,
-      deviceId: payload.deviceId,
-    };
-
-    const accessToken = await this.createAccessToken(data_accesstoken);
-    const refreshToken = await this.createRefreshToken(data);
-
-    const redisKey = `auth:session:${userIdStr}:${data.deviceId}`;
-    const REFRESH_TOKEN_EXPIRATION = 7 * 24 * 60 * 60; // 7 ngày
-
-    await this.redis.set(
-      redisKey,
-      refreshToken,
-      'EX',
-      REFRESH_TOKEN_EXPIRATION,
-    );
-
-    return {
-      accessToken,
-      refreshToken,
-    };
-  }
-
-  async login(body: loginDto & { deviceId: string }) {
-    const { deviceId } = body;
-
+  async login(body: loginDto, deviceId: string) {
     const user = await this.userModel.findOne({ email: body.email });
     if (!user) {
-      throw this.createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
+      throw createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
     }
 
     const check = await this.checkPassword(body.password, user.password);
     if (!check) {
-      throw this.createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
+      throw createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
+    }
+    if (!deviceId) {
+      throw createRpcError(400, 'Thiếu mã thiết bị');
     }
 
     const userIdStr = user._id.toString();
@@ -240,83 +168,6 @@ export class AuthService {
     };
   }
 
-  async aproval_login(body: loginDto, deviceId: string) {
-    const user = await this.userModel.findOne({ email: body.email });
-    if (user?.role === 'ADMIN') {
-      return this.login({ ...body, deviceId });
-    }
-    if (!user) {
-      throw this.createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
-    }
-
-    //  CHECK MẬT KHẨU TRƯỚC KHI GỬI DUYỆT (Chặn đứng Spam/Sai pass)
-    const isPasswordValid = await this.checkPassword(
-      body.password,
-      user.password,
-    );
-    if (!isPasswordValid) {
-      throw this.createRpcError(401, 'Tài khoản hoặc mật khẩu không chính xác');
-    }
-
-    // 3. Tách bỏ trường password ra, KHÔNG gửi sang Approval để bảo mật
-    const { password, ...bodyWithoutPassword } = body;
-    void password;
-
-    const payload = {
-      fullname: user.fullname,
-      deviceId,
-      role: user.role,
-      status: user.status,
-      ...bodyWithoutPassword,
-    };
-
-    // 4. Gửi đơn sang Approval (chờ NATS trả kết quả)
-    const isPendingApproval = await this.check_aproval(payload, 'đăng nhập');
-
-    if (isPendingApproval && isPendingApproval.message) {
-      return {
-        message: isPendingApproval.message,
-      };
-    }
-
-    // Fallback: Trong trường hợp Approval Service off hoặc kịch bản không cần duyệt
-    // Vẫn gọi hàm login bình thường (Cần truyền lại body gốc có password vì hàm login ở trên yêu cầu check lại)
-    return this.login({ ...body, deviceId });
-  }
-
-  // Dùng Omit để báo cho TypeScript biết data này sẽ không chứa password nữa
-  async check_aproval(
-    data: Omit<loginDto, 'password'> & {
-      fullname: string;
-      deviceId: string;
-      expiresAt?: string | Date;
-      role: string;
-      status: string;
-    },
-    action: string,
-  ): Promise<{ message: string } | false> {
-    if (action === 'đăng nhập') {
-      const payload = {
-        fullname: data.fullname,
-        deviceId: data.deviceId,
-        action,
-        data: {
-          ...data,
-          deviceId: data.deviceId,
-        },
-        expiresAt: data.expiresAt,
-      };
-
-      const response = await firstValueFrom<{ message: string }>(
-        this.client.send('approval.request', payload),
-      );
-
-      return response;
-    }
-
-    return false;
-  }
-
   async logout(rawtoken: string) {
     try {
       const payload = await this.jwtService.verifyAsync<{
@@ -341,10 +192,7 @@ export class AuthService {
         message: 'Đăng xuất thành công',
       };
     } catch {
-      throw this.createRpcError(
-        401,
-        'Access Token không hợp lệ hoặc đã hết hạn',
-      );
+      throw createRpcError(401, 'Access Token không hợp lệ hoặc đã hết hạn');
     }
   }
 }

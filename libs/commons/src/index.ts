@@ -47,3 +47,6 @@ export * from './commons.service';
 
 export * from './filters/all-exceptions.filter';
 export * from './interceptors/transform.interceptor';
+
+export * from './approval/approval.module';
+export * from './approval/approval.service';

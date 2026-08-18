@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { CustomWinstonLogger, RequestContext } from '../loggers/my.logger';
+import { NatsContext } from '@nestjs/microservices';
+import { throwError } from 'rxjs';
 
 //decorator Catch dùng để bắt tất cả các lỗi của app
 @Catch()
@@ -38,15 +40,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     return typeof val === 'object' && val !== null;
   }
 
-  //hàm bắt lỗi
-  catch(exception: unknown, host: ArgumentsHost): void {
-    const ctx = host.switchToHttp();
-    const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
-
+  private returnErrorAndMessage(exception: unknown) {
     let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
-
     // TH 1: HTTP Exception tiêu chuẩn (REST Direct Call)
     if (exception instanceof HttpException) {
       statusCode = exception.getStatus();
@@ -99,38 +95,97 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode,
       HttpStatus.INTERNAL_SERVER_ERROR,
     );
+    return { statusCode, message };
+  }
 
-    // Lấy Correlation ID ngầm từ AsyncLocalStorage
-    const correlationId = RequestContext.get('correlationId');
-    if (correlationId) {
-      response.setHeader('X-Correlation-ID', correlationId);
-    }
-
-    // GHI LOG LỖI VÀO WINSTON
+  //hàm bắt lỗi
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const traceId = RequestContext.getCorrelationId();
+    const hosttype = host.getType();
+    const { message, statusCode } = this.returnErrorAndMessage(exception);
     const handlerName = AllExceptionsFilter.name;
-    this.logger.error(
-      {
-        type: 'INBOUND_ERROR',
-        http: {
-          method: request.method,
-          path: request.originalUrl ?? request.url,
-          statusCode,
-        },
-        error: {
-          message,
-          stack: exception instanceof Error ? exception.stack : undefined,
-        },
-      },
-      handlerName,
-    );
+    //bắt lỗi nguồn tưf đâu:
+    const stack =
+      exception instanceof Error
+        ? exception.stack
+        : this.isObject(exception)
+          ? ((exception.stack ??
+              (exception.error as Record<string, unknown>)?.stack) as string)
+          : undefined;
 
-    // Trả về cho Client
-    response.status(statusCode).json({
-      success: false,
-      statusCode,
-      message,
-      path: request.url,
-      timestamp: new Date().toISOString(),
-    });
+    if (hosttype == 'http') {
+      const ctx = host.switchToHttp();
+      const response = ctx.getResponse<Response>();
+      const request = ctx.getRequest<Request>();
+      const traceId =
+        RequestContext.getCorrelationId() ??
+        (request.headers['x-trace-id'] as string) ??
+        (request.headers['x-correlation-id'] as string) ??
+        'UNKNOWN';
+      // ghi log vào winston
+      this.logger.error(
+        {
+          type: 'INBOUND_ERROR',
+          http: {
+            method: request.method,
+            path: request.originalUrl ?? request.url,
+            statusCode,
+          },
+          error: {
+            traceId: traceId ?? 'UNKNOWN',
+            message,
+            stack,
+          },
+        },
+        handlerName,
+      );
+      // TRẢ VỀ CHO CLIENT
+      response.status(statusCode).json({
+        success: false,
+        statusCode,
+        traceId: traceId ?? 'UNKNOWN',
+        message,
+        path: request.url,
+        timestamp: new Date().toISOString(),
+      });
+    } else if (hosttype == 'rpc') {
+      const rpcCtx = host.switchToRpc();
+
+      const natsContext = rpcCtx.getContext<NatsContext>();
+      // cái này nó in ra cái tên abc của @messagepattern('abc')
+      const pattern: string =
+        typeof natsContext?.getSubject === 'function'
+          ? natsContext.getSubject()
+          : 'UNKNOWN_PATTERN';
+
+      this.logger.error(
+        {
+          type: 'NATS_RPC_ERROR',
+          pattern: pattern,
+          error: {
+            statusCode,
+            traceId: traceId ?? 'UNKNOWN',
+            message,
+            stack,
+          },
+        },
+        handlerName,
+      );
+      throwError(() => {
+        return {
+          success: false,
+          statusCode,
+          traceId: traceId ?? 'UNKNOWN',
+          message,
+          stack,
+          timestamp: new Date().toISOString(),
+        };
+      });
+    } else {
+      this.logger.error(
+        { type: 'UNKNOWN_ERROR', error: { message, stack } },
+        handlerName,
+      );
+    }
   }
 }

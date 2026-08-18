@@ -4,6 +4,14 @@ import {
   ValidationArguments,
 } from 'class-validator';
 
+import dayjs, { Dayjs } from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+
+// Kích hoạt plugin múi giờ
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
 export function IsFutureDate(validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
     registerDecorator({
@@ -15,18 +23,29 @@ export function IsFutureDate(validationOptions?: ValidationOptions) {
         validate(value: unknown) {
           if (value === undefined || value === null) return true;
 
-          if (
-            typeof value !== 'string' &&
-            typeof value !== 'number' &&
-            !(value instanceof Date)
-          ) {
+          // Khai báo rõ ràng type Dayjs
+          let dateToValidate: Dayjs;
+
+          if (value instanceof Date || typeof value === 'number') {
+            dateToValidate = dayjs(value);
+          } else if (typeof value === 'string') {
+            let dateString = value.trim().replace(' ', 'T');
+            if (
+              !dateString.endsWith('Z') &&
+              !dateString.match(/[+-]\d{2}:\d{2}$/)
+            ) {
+              dateString += '+07:00';
+            }
+            dateToValidate = dayjs(dateString);
+          } else {
             return false;
           }
-          //lấy dữ liệu người dùng gửi chuyển sang Date
-          const inputDate = new Date(value);
-          //kiểm tra xem nếu nó k xhuyeenr sang dạng date đc thì sai định dạng
 
-          return !isNaN(inputDate.getTime()) && inputDate > new Date();
+          if (!dateToValidate.isValid()) return false;
+
+          const now: Dayjs = dayjs().tz('Asia/Ho_Chi_Minh');
+
+          return dateToValidate.isAfter(now);
         },
         defaultMessage(args: ValidationArguments) {
           return `${args.property} phải lớn hơn thời gian hiện tại`;

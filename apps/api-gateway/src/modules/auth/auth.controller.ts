@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Inject,
   Post,
   Res,
   Req,
@@ -11,7 +10,7 @@ import {
   Param,
   Get,
 } from '@nestjs/common';
-import { ClientProxy, EventPattern, Payload } from '@nestjs/microservices';
+import { EventPattern, Payload } from '@nestjs/microservices';
 import { firstValueFrom } from 'rxjs';
 import express from 'express';
 
@@ -21,29 +20,16 @@ import { registerDto } from '@app/commons/dto/authdto/register.dto';
 import { RefreshTokenGuard } from '@app/commons/guards/refreshtoken.guard';
 import { AppSocketGateway } from '../../socket/socket.gateway';
 import { AccessTokenGuard, CurrentUser } from '@app/commons';
-import { Approval_login_dto } from '@app/commons/dto/aprovaldto/aproval_login.dto';
 import { Admin_reject_dto } from '@app/commons/dto/aprovaldto/admin.reject.dto';
 import { Admin_approved_dto } from '@app/commons/dto/aprovaldto/admin.aproved.dto';
+import { CustomNatsClient } from '@app/commons/custom_natsclient_traceid/custom-nats.client';
 
 @Controller('api')
 export class AuthController {
   constructor(
-    @Inject('NATS_CLIENT') private readonly natsClient: ClientProxy,
     private readonly socketGateway: AppSocketGateway,
+    private readonly natsClient: CustomNatsClient,
   ) {}
-
-  //   private setRefreshTokenCookie(
-  //     response: express.Response,
-  //     refreshToken: string,
-  //   ) {
-  //     const isProduction = process.env.NODE_ENV === 'production';
-  //     response.cookie('refreshToken', refreshToken, {
-  //       httpOnly: true,
-  //       secure: isProduction,
-  //       sameSite: isProduction ? 'none' : 'lax',
-  //       maxAge: 60 * 60 * 24 * 7 * 1000,
-  //     });
-  //   }
 
   @Post('auth/login')
   async login(
@@ -54,14 +40,6 @@ export class AuthController {
     const tokens: userInterface.AuthTokensResponse = await firstValueFrom(
       this.natsClient.send('auth.login', { body, deviceId }),
     );
-
-    // const isProduction = process.env.NODE_ENV === 'production';
-    if (tokens.message) {
-      return {
-        success: true,
-        message: tokens.message,
-      };
-    }
 
     response.cookie('refreshToken', tokens.refreshToken, {
       httpOnly: true,
@@ -78,64 +56,6 @@ export class AuthController {
         accesstoken: tokens.accessToken,
       },
     };
-  }
-
-  @Post('auth/client_login')
-  async clientlogin(
-    @Body() body: Approval_login_dto,
-    // tự gửi message về cho client chứ k cần custom thủ công
-    @Res({ passthrough: true }) response: express.Response,
-  ) {
-    //dữ liệu chờ k phải promise mà là observable
-    const tokens: userInterface.AuthTokensResponse = await firstValueFrom(
-      this.natsClient.send('auth.tokens', body),
-    );
-    if (tokens.message) {
-      return {
-        success: true,
-        message: tokens.message,
-      };
-    }
-    response.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7 * 1000,
-    });
-
-    return {
-      success: true,
-      message: 'Đăng nhập thành công!',
-      data: {
-        accesstoken: tokens.accessToken,
-      },
-    };
-  }
-
-  @EventPattern('approved.success')
-  pushSocketToClient(@Payload() data: userInterface.IApprovedSuccessPayload) {
-    // Tìm đúng cái Room hoặc SocketID của thiết bị đó để gửi tin nhắn
-    // Giả sử bạn đang gom người dùng vào các room dựa trên deviceId
-    console.log(
-      'NATS ĐÃ GỌI TỚI GATEWAY APROVED, CHUẨN BỊ BẮN SOCKET CHO:',
-      data.deviceId,
-    );
-    this.socketGateway.server.to(data.deviceId).emit('login_approved', {
-      message: 'Đăng nhập của bạn đã được phê duyệt!',
-      ...data,
-    });
-  }
-  @EventPattern('approval.reject')
-  pushSocketToClientReject(
-    @Payload() data: userInterface.IApprovedSuccessPayload,
-  ) {
-    console.log(
-      'NATS ĐÃ GỌI TỚI GATEWAY REJECT, CHUẨN BỊ BẮN SOCKET CHO:',
-      data.deviceId,
-    );
-    this.socketGateway.server.to(data.deviceId).emit('login_reject', {
-      ...data,
-    });
   }
 
   @Post('auth/register')
@@ -181,35 +101,6 @@ export class AuthController {
     return this.natsClient.send('auth.logout', { token });
   }
 
-  @Post('auth/claim-token')
-  async claimToken(
-    @Body() body: loginDto,
-    @Headers('x-device-id') deviceId: string,
-    @Res({ passthrough: true }) response: express.Response,
-  ) {
-    const tokens: userInterface.AuthTokensResponse = await firstValueFrom(
-      this.natsClient.send('auth.claim-token', { body, deviceId }),
-    );
-
-    // 2. Set Cookie (y hệt như luồng Login cũ)
-    const isProduction = process.env.NODE_ENV === 'production';
-
-    response.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: isProduction ? true : false,
-      sameSite: isProduction ? 'none' : 'lax',
-      maxAge: 60 * 60 * 24 * 7 * 1000,
-    });
-
-    // 3. Trả về Access Token cho Frontend
-    return {
-      success: true,
-      message: 'Lấy Token thành công!',
-      data: {
-        accesstoken: tokens.accessToken,
-      },
-    };
-  }
   @UseGuards(AccessTokenGuard) // 1. Chặn lại kiểm tra Token ở cổng bảo vệ
   @Patch('admin/:id/approval') // 2. Mở đường dẫn HTTP
   async approved(

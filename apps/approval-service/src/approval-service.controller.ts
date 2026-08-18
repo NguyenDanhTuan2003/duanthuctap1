@@ -3,11 +3,13 @@ import { ApprovalServiceService } from './approval-service.service';
 
 import * as userInterface from '@app/commons/interfaces/user.interface';
 import { MessagePattern, Payload } from '@nestjs/microservices';
+import { CustomNatsClient } from '@app/commons/custom_natsclient_traceid/custom-nats.client';
 
 @Controller('admin')
 export class ApprovalServiceController {
   constructor(
     private readonly approvalServiceService: ApprovalServiceService,
+    private readonly natsClient: CustomNatsClient,
   ) {}
 
   @MessagePattern('admin.approve.request')

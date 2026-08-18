@@ -5,30 +5,14 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Kho, KhoSchema } from './schemas/kho.schema';
 import { DatabaseModule } from '@app/commons/database/database.module';
 import { CustomWinstonLogger } from '@app/commons/loggers/my.logger';
-import { ClientsModule, Transport } from '@nestjs/microservices';
 import { AppConfigModule } from '@app/commons/config/config.module';
-import { ConfigService } from '@nestjs/config';
+import { CustomNatsModule } from '@app/commons/custom_natsclient_traceid/CustomNatsClient.module';
 
 @Module({
   imports: [
+    CustomNatsModule,
     AppConfigModule,
-    ClientsModule.registerAsync([
-      {
-        name: 'USER_SERVICE',
-        imports: [AppConfigModule],
-        useFactory: (configService: ConfigService) => ({
-          transport: Transport.NATS,
-          options: {
-            servers: [
-              configService.get<string>('NATS_URL') ||
-                configService.get<string>('nats.url') ||
-                'nats://127.0.0.1:4222',
-            ],
-          },
-        }),
-        inject: [ConfigService],
-      },
-    ]),
+
     DatabaseModule,
     MongooseModule.forFeature([{ name: Kho.name, schema: KhoSchema }]),
   ],

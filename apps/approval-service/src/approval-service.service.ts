@@ -7,41 +7,34 @@ import {
   ApprovalStatus,
 } from './schemas/approval.schema';
 import { ApprovalPayloadDto } from '@app/commons/dto/aprovaldto/ApprovalPayload.dto';
-import { ClientProxy, RpcException } from '@nestjs/microservices';
 import { IUser } from '@app/commons/interfaces/user.interface';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { createRpcError } from 'libs/commons/helpers/throw_nat_custom';
+import { CustomNatsClient } from '@app/commons/custom_natsclient_traceid/custom-nats.client';
+import { REDIS_CLIENT } from '@app/commons/database/redis.module';
+import Redis from 'ioredis';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class ApprovalServiceService {
   constructor(
     @InjectModel(Approval.name)
     private readonly approvalRequestModel: Model<ApprovalRequestDocument>,
-    @Inject('NATS_SERVICE') private readonly client: ClientProxy,
+    private readonly natsClient: CustomNatsClient,
     @InjectQueue('approval-expiration-queue')
     private approvalQueue: Queue,
+    @Inject(REDIS_CLIENT)
+    private readonly redis: Redis,
   ) {}
-
-  private createRpcError(
-    statusCode: number,
-    message: string | string[],
-  ): RpcException {
-    return new RpcException({
-      statusCode,
-      message,
-      error: {
-        statusCode,
-        message,
-      },
-    });
-  }
 
   async approvalrequest(data: ApprovalPayloadDto) {
     const isExist = await this.approvalRequestModel.findOne({
       requestName: data.action,
-      'payload.email': data.data.email,
+      'payload.email': data.email,
       status: ApprovalStatus.PENDING,
     });
+    console.log('data:', data);
 
     if (isExist) {
       return {
@@ -55,7 +48,13 @@ export class ApprovalServiceService {
       expiresAt: data.expiresAt,
       status: ApprovalStatus.PENDING,
       createdByUserName: data.fullname,
-      payload: data.data,
+      payload: {
+        fullname: data.fullname,
+        email: data.email,
+        user_id: data.user_id,
+        action: data.action,
+        deviceId: data.deviceId,
+      },
     };
     await this.approvalRequestModel.create(savedb);
 
@@ -64,11 +63,11 @@ export class ApprovalServiceService {
 
   async approved_update(id: string, status: string, user: IUser) {
     if (!user || user.role !== 'ADMIN') {
-      throw this.createRpcError(403, 'Bạn không có quyền duyệt đơn này');
+      throw createRpcError(403, 'Bạn không có quyền duyệt đơn này');
     }
     const check_status = await this.approvalRequestModel.findById({ _id: id });
     if (check_status?.status !== ApprovalStatus.PENDING) {
-      return { message: 'Đơn đã được duyệt rồi' };
+      throw createRpcError(400, 'Đơn đã được duyệt rồi không được duyệt nữa');
     }
 
     const formattedStatus = status.toUpperCase() as ApprovalStatus;
@@ -80,11 +79,24 @@ export class ApprovalServiceService {
     );
 
     if (!data) {
-      throw this.createRpcError(404, `Không tìm thấy đơn duyệt với ID: ${id}`);
+      throw createRpcError(404, `Không tìm thấy đơn duyệt với ID: ${id}`);
     }
 
+    const claimCode = randomUUID();
+    if (data.payload) {
+      const emailUser = data.payload.email as string;
+      const deviceId = data.payload.deviceId as string;
+      const claimKey = `claim_ticket:${emailUser}:${deviceId}`;
+      await this.redis.set(claimKey, claimCode, 'EX', 60);
+    } else {
+      throw createRpcError(400, 'Dữ liệu không hợp lệ');
+    }
     const update_data = {
+      claimCode: claimCode,
       ...data,
+      deviceId: data.payload?.deviceId as string,
+      email: data.payload?.email as string,
+      fullname: data.payload?.fullname as string,
       status: formattedStatus,
       approvedByUserName: user.fullname,
       approvedAt: new Date(),
@@ -92,7 +104,7 @@ export class ApprovalServiceService {
 
     if (formattedStatus === ApprovalStatus.APPROVED) {
       if (!data.expiresAt) {
-        this.client.emit('approval.response', update_data);
+        this.natsClient.emit('approval.response', update_data);
       } else {
         // Nếu có expiresAt: Bỏ vào Redis Queue với thời gian delay
         const delay = new Date(data.expiresAt).getTime() - Date.now();
@@ -118,7 +130,7 @@ export class ApprovalServiceService {
             { status: 'EXPIRED', rejectReason: 'Đơn hết hạn xác nhận' },
             { new: true, lean: true },
           );
-          this.client.emit('approval.response', {
+          this.natsClient.emit('approval.response', {
             ...reject_data,
             message: `Đơn duyệt này hết thời gian duyệt rồi admin không duyệt nữa`,
           });
@@ -137,7 +149,7 @@ export class ApprovalServiceService {
 
   async getallaproval(user: IUser) {
     if (user.role !== 'ADMIN') {
-      throw this.createRpcError(403, 'Bạn không có quyền duyệt đơn này');
+      throw createRpcError(403, 'Bạn không có quyền duyệt đơn này');
     }
     return this.approvalRequestModel.find({ status: ApprovalStatus.PENDING });
   }
@@ -149,11 +161,11 @@ export class ApprovalServiceService {
     rejectReason: string,
   ) {
     if (user.role !== 'ADMIN') {
-      throw this.createRpcError(403, 'Bạn không có quyền duyệt đơn này');
+      throw createRpcError(403, 'Bạn không có quyền duyệt đơn này');
     }
     const check_status = await this.approvalRequestModel.findById({ _id: id });
     if (check_status?.status !== ApprovalStatus.PENDING) {
-      return { message: 'Đơn đã được duyệt rồi' };
+      throw createRpcError(400, 'Đơn đã được duyệt rồi không được duyệt nữa');
     }
     const formattedStatus = status.toUpperCase() as ApprovalStatus;
 
@@ -164,11 +176,14 @@ export class ApprovalServiceService {
     );
 
     if (!data) {
-      throw this.createRpcError(404, `Không tìm thấy đơn duyệt với ID: ${id}`);
+      throw createRpcError(404, `Không tìm thấy đơn duyệt với ID: ${id}`);
     }
 
     const update_data = {
       ...data,
+      deviceId: data.payload?.deviceId as string,
+      email: data.payload?.email as string,
+      fullname: data.payload?.fullname as string,
       status: formattedStatus,
       approvedByUserName: user.fullname,
       rejectAt: new Date(),
@@ -177,18 +192,18 @@ export class ApprovalServiceService {
 
     if (formattedStatus === ApprovalStatus.REJECTED) {
       if (!data.expiresAt) {
-        this.client.emit('approval.response', update_data);
+        this.natsClient.emit('approval.response', update_data);
       } else {
         const delay = new Date(data.expiresAt).getTime() - Date.now();
         if (delay > 0) {
-          this.client.emit('approval.response', update_data);
+          this.natsClient.emit('approval.response', update_data);
         } else {
           const reject_data = await this.approvalRequestModel.findByIdAndUpdate(
             { _id: id },
             { status: 'EXPIRED', rejectReason: 'Đơn hết hạn xác nhận' },
             { new: true, lean: true },
           );
-          this.client.emit('approval.response', {
+          this.natsClient.emit('approval.response', {
             ...reject_data,
             message: 'Đơn duyệt này hết hạn rồi admin không duyệt nữa',
           });

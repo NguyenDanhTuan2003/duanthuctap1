@@ -1,6 +1,3 @@
-import { Types } from 'mongoose';
-import { ApprovalStatus } from '../enums/approval-status.enum';
-
 //interface cho decortor custom dữ liệu user
 export interface IUser {
   _id: string;
@@ -38,20 +35,7 @@ export interface AuthTokensResponse {
   message?: string;
 }
 export interface IApprovalUpdateData {
-  deviceId: string;
-  email: string;
-  _id: Types.ObjectId | string;
-  status: ApprovalStatus;
-  approvedByUserName: string;
-  approvedAt: Date;
-  claimCode: string;
-  message?: string;
-  expiresAt?: Date | string | null;
-  payload: {
-    fullname: string;
-    [key: string]: unknown;
-  };
-  [key: string]: unknown; // Cho phép giữ lại các field khác của document Mongoose (...data)
+  newData: Record<string, any>;
 }
 //interface cho aproved response
 export interface IApprovedSuccessPayload {

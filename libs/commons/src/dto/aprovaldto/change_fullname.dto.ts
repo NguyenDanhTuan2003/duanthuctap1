@@ -1,11 +1,12 @@
 import {
   IsDateString,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
 } from 'class-validator';
 
-export class ApprovalPayloadDto {
+export class approval_change_fullname_dto {
   @IsString()
   @IsNotEmpty()
   action: string;
@@ -15,15 +16,7 @@ export class ApprovalPayloadDto {
   expiresAt?: string | Date;
 
   @IsString()
-  @IsNotEmpty()
-  fullname: string;
-
-  @IsString()
-  @IsNotEmpty()
-  deviceId: string;
-
-  @IsString()
-  @IsNotEmpty()
+  @IsOptional()
   email: string;
 
   @IsString()
@@ -33,4 +26,16 @@ export class ApprovalPayloadDto {
   @IsString()
   @IsOptional()
   role?: string;
+
+  @IsObject()
+  @IsOptional()
+  oldData: Record<string, any>;
+
+  @IsObject()
+  @IsOptional()
+  newData: Record<string, any>;
+
+  @IsString()
+  @IsNotEmpty()
+  messageName: string;
 }

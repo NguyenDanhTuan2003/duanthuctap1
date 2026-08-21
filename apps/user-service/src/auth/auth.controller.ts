@@ -22,17 +22,16 @@ export class AuthController {
   }
 
   @MessagePattern('auth.login')
-  async login(@Payload() data: { body: loginDto; deviceId: string }) {
-    return await this.authService.login(data.body, data.deviceId);
+  async login(@Payload() body: loginDto) {
+    return await this.authService.login(body);
   }
 
   @MessagePattern('auth.refresh_token')
-  async changeAccessToken(
-    @Payload() data: { refreshToken: string; deviceId: string },
-  ) {
-    return await this.authService.change_accestoken(
-      data.refreshToken,
-      data.deviceId,
-    );
+  async changeAccessToken(@Payload() data: { refreshToken: string }) {
+    return await this.authService.change_accestoken(data.refreshToken);
+  }
+  @MessagePattern('auth.logout')
+  async logout(@Payload() data: { token: string }) {
+    return await this.authService.logout(data.token);
   }
 }

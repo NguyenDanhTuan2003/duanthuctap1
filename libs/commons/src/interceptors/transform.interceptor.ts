@@ -78,6 +78,7 @@ export class TransformInterceptor implements NestInterceptor {
         correlationId = headerCorrelationId[0];
       }
 
+      //tự tạo id mới nếu k có
       request.headers['x-correlation-id'] = correlationId;
       request.headers['x-trace-id'] = correlationId;
 

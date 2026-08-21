@@ -10,3 +10,4 @@ export class updatePasswordDto {
   @IsNotEmpty({ message: 'Mật khẩu không được để trống' })
   newPassword: string;
 }
+//chưa fix hết

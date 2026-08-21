@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { KhoServiceModule } from '../src/kho-service.module';
+import { KhoServiceModule } from '../src/inventory-service.module';
 import { Server } from 'http';
 
 describe('KhoServiceController (e2e)', () => {

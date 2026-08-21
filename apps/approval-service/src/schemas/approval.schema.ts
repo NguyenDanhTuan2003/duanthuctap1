@@ -21,35 +21,32 @@ export class Approval {
   })
   status: ApprovalStatus;
 
-  @Prop({ type: Object, required: true })
-  payload: Record<string, any>;
+  @Prop({ type: Object })
+  oldData: Record<string, any>; // Dữ liệu cũ
 
   @Prop({ type: Object })
-  oldData?: Record<string, any>; // Dữ liệu cũ
-
-  @Prop({ type: Object })
-  newData?: Record<string, any>; // Dữ liệu mới
-
-  @Prop({ required: true })
-  createdByUserName: string; // Tên người tạo yêu cầu
+  newData: Record<string, any>; // Dữ liệu mới
 
   @Prop({ type: Date })
   expiresAt?: Date; // Thời gian hết hạn
 
   @Prop()
-  approvedByUserName?: string; // Tên người duyệt
+  createdByemailName: string; // Tên người duyệt
 
   @Prop({ type: Date })
   approvedAt?: Date; // Thời gian duyệt
 
   @Prop()
-  rejectReason?: string; // Lý do từ chối
+  rejectReason: string; // Lý do từ chối
 
   @Prop({ type: Date })
   rejectAt?: Date; // Thời gian từ chối
 
   @Prop()
-  rejectByUserName?: string; // Tên người từ chối
+  rejectByUserName: string; // Tên người từ chối
+
+  @Prop({ required: true }) // Tên message bắn đi
+  messageName: string;
 }
 
 export const ApprovalRequestSchema = SchemaFactory.createForClass(Approval);

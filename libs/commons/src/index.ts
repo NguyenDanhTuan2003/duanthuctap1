@@ -23,7 +23,6 @@ export * from './guards/refreshtoken.strategy';
 // ==========================================
 // DTOs (Cần trỏ sâu vào từng thư mục con)
 // ==========================================
-export * from './dto/aprovaldto/ApprovalPayload.dto';
 export * from './dto/authdto/changepassword.dto';
 export * from './dto/authdto/login.dto';
 export * from './dto/authdto/register.dto';
@@ -47,6 +46,3 @@ export * from './commons.service';
 
 export * from './filters/all-exceptions.filter';
 export * from './interceptors/transform.interceptor';
-
-export * from './approval/approval.module';
-export * from './approval/approval.service';

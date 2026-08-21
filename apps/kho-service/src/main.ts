@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { KhoServiceModule } from './kho-service.module';
+import { KhoServiceModule } from './inventory-service.module';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { CustomWinstonLogger } from '@app/commons/loggers/my.logger';
 import { AllExceptionsFilter, TransformInterceptor } from '@app/commons';
@@ -15,8 +15,8 @@ async function bootstrap() {
   app.connectMicroservice<MicroserviceOptions>({
     transport: Transport.NATS,
     options: {
-      servers: [`${process.env.NATS_URL}`],
-      queue: 'kho_service_queue',
+      servers: [`${process.env.NATS_URL || 'nats://127.0.0.1:4222'}`],
+      queue: 'inventory_service_queue',
     },
   });
 

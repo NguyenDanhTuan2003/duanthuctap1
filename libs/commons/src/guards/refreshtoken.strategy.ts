@@ -7,6 +7,20 @@ import Redis from 'ioredis';
 import { IUser } from '../interfaces/user.interface';
 import { REDIS_CLIENT } from '@app/commons/database/redis.module';
 
+// Helper trích xuất token ưu tiên Cookie, nếu không có mới tìm ở Header
+const cookieOrHeaderExtractor = (req: Request): string | null => {
+  let token: string | null = null;
+
+  if (req && req.cookies && req.cookies['refreshToken']) {
+    token = req.cookies['refreshToken'] as string;
+  }
+  if (!token) {
+    token = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  }
+
+  return token;
+};
+
 @Injectable()
 export class RefreshtokenStrategy extends PassportStrategy(
   Strategy,
@@ -17,31 +31,30 @@ export class RefreshtokenStrategy extends PassportStrategy(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: cookieOrHeaderExtractor,
       ignoreExpiration: false,
       secretOrKey: config.get<string>('jwt.secret') || 'tuan2003',
-      passReqToCallback: true, // BẮT BUỘC: Cho phép truyền Request vào hàm validate
+      passReqToCallback: true,
     });
   }
 
   async validate(req: Request, payload: IUser) {
-    if (!payload._id) {
+    if (!payload?._id) {
       throw new UnauthorizedException('Dữ liệu token không hợp lệ');
     }
+
     const userId = payload._id;
-    const deviceId = req.headers['x-device-id'] as string;
-
-    if (!deviceId) {
-      throw new UnauthorizedException('Thiếu thiết bị');
-    }
-
-    const redisKey = `auth:session:${userId}:${deviceId}`;
+    const redisKey = `auth:session:${userId}:${payload.email}`;
     const redisKeySession = await this.redis.get(redisKey);
+
     if (!redisKeySession) {
-      throw new UnauthorizedException('phiên đăng nhập hết hạn login lại đi');
+      throw new UnauthorizedException(
+        'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại',
+      );
     }
 
-    const tokenFromRequest = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+    // Trích xuất lại token gửi lên để so sánh với Redis
+    const tokenFromRequest = cookieOrHeaderExtractor(req);
 
     if (redisKeySession !== tokenFromRequest) {
       throw new UnauthorizedException('Invalid token');

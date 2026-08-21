@@ -2,10 +2,10 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import * as mongoose from 'mongoose';
 import { Document } from 'mongoose';
 
-export type KhoDocument = Kho & Document;
+export type InventoryDocument = Inventory & Document;
 
 @Schema({ timestamps: true })
-export class Kho {
+export class Inventory {
   @Prop({ required: true })
   tenSanPham: string;
 
@@ -16,4 +16,4 @@ export class Kho {
   userId: string;
 }
 
-export const KhoSchema = SchemaFactory.createForClass(Kho);
+export const InventorySchema = SchemaFactory.createForClass(Inventory);

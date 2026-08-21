@@ -5,16 +5,16 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { User } from './schemas/user.schema';
 import { UserSchema } from './schemas/user.schema';
 import { DatabaseModule } from '@app/commons/database/database.module';
-import { ApprovalModule } from '@app/commons/approval/approval.module';
+import { UsersConsumer } from './users.consumer';
+import { CustomWinstonLogger } from '@app/commons';
 
 @Module({
   imports: [
     DatabaseModule,
     MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
-    ApprovalModule,
   ],
-  controllers: [UsersController],
-  providers: [UsersService],
+  controllers: [UsersController, UsersConsumer],
+  providers: [UsersService, CustomWinstonLogger],
   exports: [UsersService, MongooseModule],
 })
 export class UsersModule {}

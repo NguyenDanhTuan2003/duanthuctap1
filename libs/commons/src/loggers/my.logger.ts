@@ -11,6 +11,7 @@ export interface RequestStore {
 }
 //hàm này để lưu thông tin user và trace_id mỗi request truy vết được toàn bộ req kể cả đơn luồng dùng asyn/await chục lần
 export class RequestContext {
+  //hàm này cho bên filter và interseptor dùng setter getter chứ k phải log dùng
   private static readonly asyncLocalStorage =
     new AsyncLocalStorage<RequestStore>();
   //hàm này để lưu thông tin user và trace_id mỗi request
@@ -108,7 +109,7 @@ export class CustomWinstonLogger implements LoggerService {
                 msgStr = safeString(message);
               }
 
-              return `[Gateway] ${timeStr} [${levelStr}] ${ctxStr} ${traceStr}${userStr}: ${msgStr}${stackStr}`;
+              return `${timeStr} [${levelStr}] ${ctxStr} ${traceStr}${userStr}: ${msgStr}${stackStr}`;
             }),
           ),
         }),

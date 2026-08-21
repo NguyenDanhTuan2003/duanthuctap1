@@ -17,7 +17,7 @@ async function bootstrap() {
     {
       transport: Transport.NATS,
       options: {
-        servers: [`${process.env.NATS_URL}`],
+        servers: [`${process.env.NATS_URL || 'nats://127.0.0.1:4222'}`],
         queue: 'approval_service_queue',
       },
     },

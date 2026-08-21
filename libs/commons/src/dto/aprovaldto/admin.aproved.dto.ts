@@ -1,4 +1,4 @@
-import { ApprovalStatus } from '../../enums/approval-status.enum';
+import { ApprovalStatus } from '../../enums/approval/approval-status.enum';
 import { Equals, IsNotEmpty } from 'class-validator';
 export class Admin_approved_dto {
   @IsNotEmpty({ message: 'Trạng thái không được để trống' })

@@ -1,25 +1,30 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { Inject, Logger } from '@nestjs/common';
+import { Inject } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
+import { CustomWinstonLogger } from '@app/commons';
 
-//Ông bull này sẽ lưu job lên redis sau đó ông worker sẽ liên tục lên redis để
-//tìm job có trạng thái waiting để đánh dấu sau đó chờ đến hạn thì nó chạy nso chạy là bắn emit cho aproved.response
 interface ApprovalUpdatePayload {
   _id: string | number;
-  status: string;
-  approvedByUserName?: string;
+  messageName: string;
   expiresAt?: Date | string | number;
-  approvedAt?: Date;
-  message?: string;
-  deviceId?: string;
-  [key: string]: any;
+  message: string;
+  newData: {
+    email: string;
+    fullname: string;
+  };
 }
-//bull sẽ là ông treung gian chờ job delay đến h chuyển nó sang waitting còn ô worker đc ô bull thiết kế để nhìn trong redis có job nào waitting k để lấy và làm
+
+interface ServiceResponse {
+  user_message: string;
+  success: boolean;
+}
+
 @Processor('approval-expiration-queue')
 export class ApprovalExpirationProcessor extends WorkerHost {
-  private readonly logger = new Logger(ApprovalExpirationProcessor.name);
+  private readonly logger = new CustomWinstonLogger();
+
   constructor(
     @Inject('NATS_SERVICE')
     private readonly client: ClientProxy,
@@ -28,33 +33,63 @@ export class ApprovalExpirationProcessor extends WorkerHost {
   }
 
   async process(job: Job<ApprovalUpdatePayload>): Promise<void> {
-    if (job.name === 'process-expiration') {
-      const update_data: ApprovalUpdatePayload = job.data;
+    if (job.name !== 'process-expiration') return;
+
+    const update_data: ApprovalUpdatePayload = job.data;
+    const jobId = String(update_data._id);
+    const context = ApprovalExpirationProcessor.name;
+
+    this.logger.log(`[Redis Queue] Đơn ${jobId} đã đến giờ thực thi`, context);
+
+    // 1. Kiểm tra thời gian thực thi (Tolerance Check)
+    const now = Date.now();
+    if (update_data.expiresAt) {
+      const expiresAtTimestamp = new Date(update_data.expiresAt).getTime();
+      const TOLERANCE_MS = 5000;
+
+      update_data.message =
+        now > expiresAtTimestamp + TOLERANCE_MS
+          ? 'Đơn được chạy nhưng muộn do lỗi server hoặc bên thứ 3'
+          : 'Đơn đã được chạy đúng hạn';
+    } else {
+      update_data.message =
+        'Lỗi đơn không có expiresAt nhưng vẫn được duyệt vào job';
+    }
+
+    // 2. Gửi lệnh SEND qua NATS kèm Timeout 5s
+    try {
+      const response = await firstValueFrom<ServiceResponse>(
+        this.client
+          .send<ServiceResponse>(update_data.messageName, update_data)
+          .pipe(timeout(5000)),
+      );
 
       this.logger.log(
-        `[Redis Queue] Đơn ${String(update_data._id)} đã đến giờ thực thi`,
+        `[Redis Queue] Đã gửi SEND thành công cho pattern "${update_data.messageName}" (Đơn ID: ${jobId}). Phản hồi: ${response?.user_message ?? 'OK'}`,
+        context,
       );
-      const date = Date.now();
-      if (update_data.expiresAt) {
-        const expiresAtTimestamp = new Date(update_data.expiresAt).getTime();
-        const TOLERANCE_MS = 5000;
-        if (date > expiresAtTimestamp + TOLERANCE_MS) {
-          update_data.message =
-            'Đơn được chạy nhưng muộn do lỗi sever hoặc bên thứ 3';
-          update_data.status = 'APPROVED';
-        } else {
-          update_data.message = 'Đơn đã được chạy đúng hạn ';
-        }
+    } catch (error: unknown) {
+      let errMessage = 'Lỗi không xác định';
+      if (error instanceof Error) {
+        errMessage = error.message;
+      } else if (typeof error === 'object' && error !== null) {
+        const errObj = error as Record<string, unknown>;
+        const msg = errObj.message ?? errObj.error;
+        errMessage =
+          typeof msg === 'string'
+            ? msg
+            : Array.isArray(msg)
+              ? msg.join('; ')
+              : JSON.stringify(errObj);
       } else {
-        update_data.message =
-          'lỗi đơn không có expireAt nhưng vẫn được duyệt vào job ';
+        errMessage = String(error);
       }
-
-      await firstValueFrom(this.client.emit('approval.response', update_data));
-
-      this.logger.log(
-        `[Redis Queue] Đã phát emit approval.response thành công cho đơn ID: ${String(update_data._id)}`,
+      this.logger.error(
+        `[Redis Queue] Gửi tin nhắn thất bại hoặc Timeout (Đơn ID: ${jobId}): ${errMessage}`,
+        error instanceof Error ? error.stack : undefined,
+        context,
       );
+      throw error;
     }
   }
 }

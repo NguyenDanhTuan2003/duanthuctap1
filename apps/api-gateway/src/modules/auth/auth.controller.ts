@@ -16,6 +16,7 @@ import { registerDto } from '@app/commons/dto/authdto/register.dto';
 import { RefreshTokenGuard } from '@app/commons/guards/refreshtoken.guard';
 import { CustomNatsClient } from '@app/commons/custom_natsclient_traceid/custom-nats.client';
 import { AccessTokenGuard } from '@app/commons/guards/accesstoken.guard';
+import { CurrentUser } from '@app/commons';
 
 @Controller('api/auth')
 export class AuthController {
@@ -85,8 +86,25 @@ export class AuthController {
 
   @UseGuards(AccessTokenGuard)
   @Post('logout')
-  logout(@Headers('authorization') authHeader: string) {
+  logout(
+    @Req() req: express.Request,
+    @Headers('authorization') authHeader: string,
+    @CurrentUser() user: userInterface.IUser,
+  ) {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    const refreshToken = cookies?.refreshToken ?? '';
     const token = authHeader?.split(' ')[1];
-    return this.natsClient.send('auth.logout', { token });
+    const payload = {
+      _id: user._id,
+      email: user.email,
+      fullname: user.fullname,
+      status: user.status,
+      role: user.role,
+    };
+    return this.natsClient.send('auth.logout', {
+      token,
+      payload,
+      refreshToken,
+    });
   }
 }

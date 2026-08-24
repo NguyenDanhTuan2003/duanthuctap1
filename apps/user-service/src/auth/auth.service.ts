@@ -133,7 +133,10 @@ export class AuthService {
 
     const userIdStr = user._id.toString();
 
-    const data_accesstoken = {
+    const redisKey = `auth:session:${userIdStr}:${user.email}`;
+    const REFRESH_TOKEN_EXPIRATION = 7 * 24 * 60 * 60; // 7 ngày
+
+    const data_token = {
       _id: userIdStr,
       fullname: user.fullname,
       email: user.email,
@@ -141,17 +144,8 @@ export class AuthService {
       status: user.status,
     };
 
-    const payload = {
-      _id: userIdStr,
-      fullname: user.fullname,
-      email: user.email,
-    };
-
-    const accessToken = await this.createAccessToken(data_accesstoken);
-    const refreshToken = await this.createRefreshToken(payload);
-
-    const redisKey = `auth:session:${userIdStr}:${user.email}`;
-    const REFRESH_TOKEN_EXPIRATION = 7 * 24 * 60 * 60; // 7 ngày
+    const accessToken = await this.createAccessToken(data_token);
+    const refreshToken = await this.createRefreshToken(data_token);
 
     await this.redis.set(
       redisKey,
@@ -166,9 +160,9 @@ export class AuthService {
     };
   }
 
-  async logout(rawtoken: string) {
+  async logout(rawtoken: string, user: IUser, refreshToken: string) {
     try {
-      const payload = await this.jwtService.verifyAsync<{
+      const actoken = await this.jwtService.verifyAsync<{
         _id: string;
         exp: number;
         iat: number;
@@ -178,11 +172,26 @@ export class AuthService {
       });
 
       const nowInSeconds = Math.floor(Date.now() / 1000);
-      const ttlInSeconds = payload.exp - nowInSeconds;
+      const ttlInSeconds = actoken.exp - nowInSeconds;
 
       if (ttlInSeconds > 0) {
         const redisKey = `auth:blacklist:${rawtoken}`;
         await this.redis.set(redisKey, '1', 'EX', ttlInSeconds);
+      }
+
+      const rftoken = await this.jwtService.verifyAsync<{
+        _id: string;
+        exp: number;
+        iat: number;
+        [key: string]: unknown;
+      }>(refreshToken, {
+        secret: this.configService.get<string>('jwt.secret'),
+      });
+      const ttl_rftoken = rftoken.exp - nowInSeconds;
+
+      if (ttl_rftoken > 0) {
+        const black_list = `auth:blacklist:${refreshToken}`;
+        await this.redis.set(black_list, '1', 'EX', ttl_rftoken);
       }
 
       return {

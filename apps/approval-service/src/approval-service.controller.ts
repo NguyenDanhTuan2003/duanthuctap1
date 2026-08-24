@@ -23,8 +23,8 @@ export class ApprovalServiceController {
     );
   }
 
-  @MessagePattern('admin.getall.aproval')
-  async getallaproval(@Payload() user: userInterface.IUser) {
+  @MessagePattern('admin.getall.approval')
+  async getallapproval(@Payload() user: userInterface.IUser) {
     return this.approvalServiceService.getallaproval(user);
   }
 

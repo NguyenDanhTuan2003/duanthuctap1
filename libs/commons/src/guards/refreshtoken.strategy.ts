@@ -44,10 +44,17 @@ export class RefreshtokenStrategy extends PassportStrategy(
     }
 
     const userId = payload._id;
+    const refreshToken = cookieOrHeaderExtractor(req);
     const redisKey = `auth:session:${userId}:${payload.email}`;
     const redisKeySession = await this.redis.get(redisKey);
+    const blacklist_rftoken = `auth:blacklist:${refreshToken}`;
 
     if (!redisKeySession) {
+      throw new UnauthorizedException(
+        'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại',
+      );
+    }
+    if (await this.redis.get(blacklist_rftoken)) {
       throw new UnauthorizedException(
         'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại',
       );
@@ -64,6 +71,8 @@ export class RefreshtokenStrategy extends PassportStrategy(
       _id: payload._id,
       email: payload.email,
       fullname: payload.fullname,
+      status: payload.status,
+      role: payload.role,
     };
   }
 }

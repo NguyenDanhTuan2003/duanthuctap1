@@ -31,7 +31,18 @@ export class AuthController {
     return await this.authService.change_accestoken(data.refreshToken);
   }
   @MessagePattern('auth.logout')
-  async logout(@Payload() data: { token: string }) {
-    return await this.authService.logout(data.token);
+  async logout(
+    @Payload()
+    data: {
+      token: string;
+      payload: userInterface.IUser;
+      refreshToken: string;
+    },
+  ) {
+    return await this.authService.logout(
+      data.token,
+      data.payload,
+      data.refreshToken,
+    );
   }
 }

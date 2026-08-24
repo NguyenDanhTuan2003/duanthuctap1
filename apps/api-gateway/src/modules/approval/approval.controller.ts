@@ -51,11 +51,11 @@ export class ApprovalController {
     return check;
   }
   @UseGuards(AccessTokenGuard)
-  @Get('getallaproval')
+  @Get('getallapproval')
   async getallapproval(@CurrentUser() user: userInterface.IUser) {
     return await firstValueFrom(
       this.natsClient.send<Record<string, unknown>>(
-        'admin.getall.aproval',
+        'admin.getall.approval',
         user,
       ),
     );

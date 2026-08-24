@@ -102,6 +102,11 @@ export class ApprovalServiceService {
             'process-expiration',
             update_data, // Dữ liệu payload lưu trên Redis
             {
+              attempts: 5, // Thử lại tối đa 5 lần
+              backoff: {
+                type: 'exponential',
+                delay: 5000, // Chờ 5s cho lần thử lại đầu tiên, các lần sau sẽ tăng gấp đôi (10s, 20s, 40s...)
+              },
               delay: delay,
               jobId: `approval-${data._id.toString()}`, // Tránh trùng lặp Job nếu bị gọi lại
               removeOnComplete: true, // Tự động xóa sạch sành sanh khỏi Redis khi chạy thành công
